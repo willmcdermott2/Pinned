@@ -35,7 +35,7 @@ const Dots = memo(function Dots({ dots, r, c, mine, bucket, sel }: { dots: Dot[]
   for (const d of dots) (mine.has(d.co.id) || bucket.has(d.co.id) ? marked : plain).push(d);
   return (
     <G>
-      {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.5} fill={c.course} stroke={c.card} strokeWidth={r * 0.6} />)}
+      {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.5} fill={c.card} stroke={c.course} strokeWidth={r * 0.8} />)}
       {marked.map(d => {
         const p = mine.get(d.co.id);
         return <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={p ? bandColor(c, p.band) : c.card} stroke={p ? c.card : c.gold} strokeWidth={r * 0.8} />;
@@ -273,7 +273,7 @@ export default function MapScreen() {
             <Button kind="ghost" title="Clear" onPress={() => { setPlace(null); home(); }} style={{ paddingVertical: 8, minHeight: 0 }} />
           </View>
         ) : null}
-        {hiddenCount > 0 && !s && !place ? <Text pointerEvents="none" style={{ position: 'absolute', left: 12, bottom: 12, fontSize: 13, color: c.mut, backgroundColor: c.bg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: 'hidden' }}>Showing {dots.length.toLocaleString()} of {filtered.length.toLocaleString()} · zoom in for more</Text> : null}
+        {hiddenCount > 0 && !s && !place ? <Text pointerEvents="none" style={{ position: 'absolute', left: 12, bottom: 12, fontSize: 13, color: c.mut, backgroundColor: c.bg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: 'hidden' }}>{hiddenCount.toLocaleString()} more courses here · zoom in to see them</Text> : null}
         {s ? (
           <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: c.bg, borderRadius: 18, padding: 16, gap: 8, borderWidth: 1, borderColor: c.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>

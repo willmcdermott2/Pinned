@@ -309,4 +309,27 @@ do $$ begin
   assert (select region from courses where id = 'augusta-national') = 'Georgia', 'seed region';
   raise notice 'unplaced: %', (select string_agg(id || '/' || coalesce(country,''), ', ') from courses where lat is null);
 end $$;
+-- Group polls: members only, one vote each, valid choices only
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+insert into group_polls(group_id, kind, question, options) select id, 'count', 'How many courses?', '["2","3","4","5"]' from g_ids where k='priv';
+insert into poll_votes(poll_id, choice) select id, 1 from group_polls;
+do $$ begin
+  begin insert into poll_votes(poll_id, choice) select id, 1 from group_polls; raise exception 'double vote'; exception when unique_violation then null; end;
+  begin insert into poll_votes(poll_id, choice) select id, 2 from group_polls; raise exception 'two choices'; exception when unique_violation then null; end;
+  delete from poll_votes; insert into poll_votes(poll_id, choice) select id, 2 from group_polls;
+  assert (select choice from poll_votes) = 2, 'vote changed';
+  begin insert into poll_votes(poll_id, choice) select id, 6 from group_polls where kind='count'; raise exception 'bad choice'; exception when insufficient_privilege or check_violation or unique_violation then null; end;
+  insert into group_polls(group_id, kind, question, options, pick) select id, 'courses', 'Which courses?', '["a","b","c"]', 2 from g_ids where k='priv';
+  insert into poll_votes(poll_id, choice) select id, 0 from group_polls where kind='courses';
+  insert into poll_votes(poll_id, choice) select id, 2 from group_polls where kind='courses';
+  assert (select count(*) from poll_votes v join group_polls g on g.id=v.poll_id where g.kind='courses') = 2, 'tick several';
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+do $$ begin
+  assert (select count(*) from group_polls) = 0, 'stranger cannot see polls';
+  begin insert into poll_votes(poll_id, choice) select id, 0 from public.group_polls; exception when insufficient_privilege then null; end;
+  begin insert into group_polls(group_id, question, options) select id, 'sneaky', '["a","b"]' from g_ids where k='priv'; raise exception 'stranger made poll'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
 select 'ALL TESTS PASSED' as result;

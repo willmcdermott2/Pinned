@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { NotPlayed, TripsAndPolls } from '../../components/grouptrips';
 import { CourseRow } from '../../components/rows';
 import { SkeletonRows } from '../../components/skeleton';
 import { Body, Button, Card, Chip, Serif, Title } from '../../components/ui';
@@ -22,7 +23,7 @@ export default function GroupPage() {
   const [rows, setRows] = useState<GroupRow[] | null>(null);
   const [pins, setPins] = useState<PinScore[]>([]);
   const [code, setCode] = useState<string | null>(null);
-  const [view, setView] = useState<'ranking' | 'members'>('ranking');
+  const [view, setView] = useState<'ranking' | 'unplayed' | 'trips' | 'members'>('ranking');
   const [type, setType] = useState('All');
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
@@ -101,8 +102,10 @@ export default function GroupPage() {
         : !uid ? <Button title="Sign in to join" onPress={() => router.push('/auth')} /> : null}
       {msg ? <Body muted size={14}>{msg}</Body> : null}
 
-      <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Chip label="Group ranking" on={view === 'ranking'} onPress={() => setView('ranking')} />
+        <Chip label="Not played yet" on={view === 'unplayed'} onPress={() => setView('unplayed')} />
+        <Chip label="Trips & polls" on={view === 'trips'} onPress={() => setView('trips')} />
         <Chip label={`Members · ${members.length}`} on={view === 'members'} onPress={() => setView('members')} />
       </View>
 
@@ -133,7 +136,8 @@ export default function GroupPage() {
             );
           }) : <Body muted style={{ paddingVertical: 12 }}>No courses yet. As members pin the courses they've played, the group's ranking builds here.</Body>}
         </Card>
-      ) : (
+      ) : view === 'unplayed' ? <NotPlayed pins={pins} members={members.length} />
+        : view === 'trips' ? <TripsAndPolls groupId={id} pins={pins} members={members.length} uid={uid} isMember={isMember} /> : (
         <Card style={{ gap: 2 }}>
           {members.map(m => (
             <Pressable key={m.id} onPress={() => router.push(`/golfer/${m.username}`)} accessibilityRole="button"
