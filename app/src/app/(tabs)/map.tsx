@@ -20,7 +20,7 @@ const Dots = memo(function Dots({ dots, r, c, mine, bucket, sel }: { dots: Dot[]
   for (const d of dots) (mine.has(d.co.id) || bucket.has(d.co.id) ? marked : plain).push(d);
   return (
     <G>
-      {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r} fill={c.mut} fillOpacity={0.45} />)}
+      {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.5} fill={c.course} stroke={c.card} strokeWidth={r * 0.6} />)}
       {marked.map(d => {
         const p = mine.get(d.co.id);
         return <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={p ? bandColor(c, p.band) : c.card} stroke={p ? c.card : c.gold} strokeWidth={r * 0.8} />;
@@ -108,7 +108,7 @@ export default function MapScreen() {
 
   const s = sel ? course(sel) : null;
   const sp = s ? mineMap.get(s.id) : undefined;
-  const r = 2.6 * fit / dotZoom;
+  const r = 2.6 * fit / dotZoom * Math.min(1, 0.65 + 0.12 * dotZoom); // a little smaller when the whole country is in view
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.bg }}>
