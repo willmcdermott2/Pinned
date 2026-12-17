@@ -48,7 +48,7 @@ export function Intro({ onDone, fontsReady }: { onDone: () => void; fontsReady: 
         <Svg width={132} height={132} viewBox="0 0 44 44" fill="none" stroke={c.ink} strokeWidth={S} strokeLinecap="butt">
           <Path strokeLinejoin="round" d={`M${27 - 23 * p2} ${y - dip} Q${31.5} ${y + dip * 1.6} ${36 + 2 * p2} ${y - dip}`} />
           {pegEnd - 26 > 0.4 ? <Line x1={31.5} y1={25} x2={31.5} y2={pegEnd} strokeWidth={2.2} /> : null}
-          {pegEnd - 26 > 0.4 ? <Path stroke="none" fill={c.ink} d={`M28.3 24 L34.7 24 L32.6 ${Math.min(29, pegEnd)} L30.4 ${Math.min(29, pegEnd)} Z`} /> : null}
+          {pegEnd - 26 > 0.4 ? <Path stroke="none" fill={c.ink} d={`M28.3 24 Q30.4 24.9 30.4 ${Math.min(29, pegEnd)} L32.6 ${Math.min(29, pegEnd)} Q32.6 24.9 34.7 24 Z`} /> : null}
           {24.5 - stemTop > 0.4 ? <Line x1={31.5} y1={stemTop} x2={31.5} y2={24.5} /> : null}
           <Circle cx={31.5} cy={cy} r={r} fill={c.ink} fillOpacity={1 - p1} />
           {p3 > 0.01 ? <Line x1={26 - 22 * p3} y1={12.5} x2={26} y2={12.5} /> : null}
