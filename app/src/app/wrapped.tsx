@@ -68,6 +68,13 @@ export default function Wrapped() {
     return loved[0] && loved[0].n <= 25 ? loved[0] : null;
   }, [golfers, w]);
 
+  // Your best find: a course first played this year that went highest into your list (not the course of the year).
+  const find = useMemo(() => {
+    const before = new Set(rounds.filter(r => Number(r.played_on.slice(0, 4)) < year).map(r => r.course_id));
+    const firsts = w.cos.filter(x => !before.has(x.co.id) && x.co.id !== w.best?.co.id && (!x.p.played_on || Number(x.p.played_on.slice(0, 4)) >= year));
+    return w.ps.length > 2 ? firsts.sort((a, b) => a.p.rank - b.p.rank)[0] ?? null : null;
+  }, [w, rounds, year]);
+
   if (!session) return <View style={{ padding: 24 }}><Body muted>Sign in to see your Wrapped.</Body></View>;
   if (!wopen.open) return <View style={{ padding: 24, gap: 8 }}><Title size={30}>Wrapped is resting</Title><Body muted>Your year in golf opens on {Number(wopen.from.slice(3))} {MONTHS[Number(wopen.from.slice(0, 2)) - 1]} and stays until New Year's Eve.</Body></View>;
 
@@ -114,7 +121,11 @@ export default function Wrapped() {
             ))}
           </View>
         </Slide> : null}
-        {gem ? <Slide i={2} kicker="Your uncovered gem">
+        {find ? <Slide i={2} kicker="Your best find">
+          <Text style={{ fontFamily: serif, fontSize: 30, lineHeight: 34, color: c.ink, textAlign: 'center' }}>{find.co.name}</Text>
+          <Body muted style={{ textAlign: 'center' }}>New to you this year, and straight in at #{find.p.rank} of {mine.length} on your list.</Body>
+        </Slide> : null}
+        {gem && gem.co.id !== find?.co.id ? <Slide i={2} kicker="Your uncovered gem">
           <Text style={{ fontFamily: serif, fontSize: 30, lineHeight: 34, color: c.ink, textAlign: 'center' }}>{gem.co.name}</Text>
           <Body muted style={{ textAlign: 'center' }}>{f1(gem.p.score)} out of 10 from you. {gem.n <= 1 ? "You're the only golfer on pinned to have played it." : `Only ${gem.n} golfers on pinned have played it.`}</Body>
         </Slide> : null}

@@ -38,7 +38,7 @@ export default function World() {
         <Card style={{ gap: 12, alignItems: 'center', paddingVertical: 32 }}>
           <Body muted style={{ fontFamily: serifItalic, fontSize: 17 }}>Coming soon</Body>
           <Title size={40} style={{ textAlign: 'center' }}>Top 100, decided by you</Title>
-          <Body muted style={{ textAlign: 'center', maxWidth: 560 }}>A world ranking built from golfers' own pins instead of a panel. It goes live once {p?.launch_courses ?? 100} courses have each been pinned by at least {p?.min_golfers ?? 10} golfers, so no course gets in on a few votes. Every course you pin brings it closer.</Body>
+          <Body muted style={{ textAlign: 'center', maxWidth: 560 }}>The Top 100, ranked by the golfers who've played them. It goes live once {p?.launch_courses ?? 100} courses each have {p?.min_golfers ?? 10} golfers behind them.</Body>
           {p ? <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
             {[[p.golfers, 'golfers'], [p.pins, 'courses pinned']].map(([n, l]) => (
               <View key={String(l)} style={{ backgroundColor: c.bg, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 22, alignItems: 'center' }}><Title size={30}>{n}</Title><Body muted size={13}>{l}</Body></View>
