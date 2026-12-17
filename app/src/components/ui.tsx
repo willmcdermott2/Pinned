@@ -7,10 +7,10 @@ import { f1 } from '../lib/types';
 export function Logo({ size = 36, color }: { size?: number; color?: string }) {
   const c = useColors();
   return (
-    <Svg width={size} height={size} viewBox="0 0 48 48" fill="none" stroke={color ?? c.ink} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M10 14h20M10 24h28M10 34h16" />
+    <Svg width={size} height={size} viewBox="4 3.5 40 40" fill="none" stroke={color ?? c.ink} strokeWidth={2.6} strokeLinecap="butt" strokeLinejoin="miter">
+      <Path d="M9 14h21.2M9 24h30M9 34h17" />
       <Circle cx={36} cy={14} r={5} />
-      <Path d="M36 19v6" />
+      <Path d="M36 19v5" />
     </Svg>
   );
 }
