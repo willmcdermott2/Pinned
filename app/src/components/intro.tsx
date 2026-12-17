@@ -17,7 +17,7 @@ export function Intro({ onDone, fontsReady }: { onDone: () => void; fontsReady: 
   const done = useRef(false);
 
   useEffect(() => {
-    const start = Date.now(), dur = 1800;
+    const start = Date.now(), dur = 2800;
     let raf = 0;
     const step = () => {
       const k = Math.min(1, (Date.now() - start) / dur);
@@ -30,12 +30,12 @@ export function Intro({ onDone, fontsReady }: { onDone: () => void; fontsReady: 
   useEffect(() => {
     if (t < 1 || !fontsReady || done.current) return;
     done.current = true;
-    Animated.timing(fade, { toValue: 0, duration: 280, delay: 200, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web' }).start(() => onDone());
+    Animated.timing(fade, { toValue: 0, duration: 280, delay: 350, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web' }).start(() => onDone());
   }, [t, fontsReady, fade, onDone]);
 
   // 0-25%: a golf ball resting on a tee. Then the ball lifts and becomes the pin's ring,
   // the peg sinks away, the tee's cup flattens into the middle line, and the other lines draw in.
-  const p1 = ease((t - 0.3) / 0.26), p2 = ease((t - 0.46) / 0.26), p3 = ease((t - 0.66) / 0.26);
+  const p1 = ease((t - 0.22) / 0.2), p2 = ease((t - 0.46) / 0.2), p3 = ease((t - 0.7) / 0.2);
   const cy = 18.5 - 6 * p1, r = 4.5 + 1 * p1;
   const pegEnd = 26 + 11 * (1 - p1);
   const stemTop = cy + r;
