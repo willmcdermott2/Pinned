@@ -36,8 +36,8 @@ export function TagPrompts() {
 }
 
 /**
- * From the Wrapped day each year (14 December unless changed in app_settings) until the end of
- * January: a prompt to look back at the year. Dismissed once per year.
+ * From the Wrapped day each year (14 December unless changed in app_settings) to 31 December:
+ * a prompt on Home to look back at the year. Dismissed once per year.
  */
 export function WrappedPrompt() {
   const c = useColors();
@@ -49,7 +49,7 @@ export function WrappedPrompt() {
       const md = /^\d\d-\d\d$/.test(data?.value ?? '') ? data!.value : '12-14';
       const now = new Date(), y = now.getFullYear();
       const today = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const which = today >= md ? y : today <= '01-31' ? y - 1 : null;
+      const which = today >= md && today <= '12-31' ? y : null;  // the Wrapped day to New Year's Eve
       if (!which) return;
       if (await AsyncStorage.getItem(`pinned.wrappedSeen.${which}`)) return;
       setYear(which);
