@@ -6,6 +6,8 @@ import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
 import { serifItalic, useColors } from '../lib/theme';
 import { where } from '../lib/types';
+import { Avatar } from '../components/avatar';
+import { pickAvatar, removeAvatar } from '../lib/avatars';
 
 export default function EditProfile() {
   const c = useColors();
@@ -18,6 +20,19 @@ export default function EditProfile() {
   const [q, setQ] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const changePhoto = async () => {
+    if (!session) return;
+    setPhotoBusy(true); setMsg('');
+    try { if (await pickAvatar(session.user.id, profile?.avatar_path)) await reload(); }
+    catch (e: any) { setMsg(String(e?.message ?? '').toLowerCase().includes('bucket') ? "Profile photos aren't switched on yet." : "Couldn't save that photo."); }
+    finally { setPhotoBusy(false); }
+  };
+  const dropPhoto = async () => {
+    if (!session) return;
+    setPhotoBusy(true);
+    try { await removeAvatar(session.user.id, profile?.avatar_path); await reload(); } catch { setMsg("Couldn't remove the photo."); } finally { setPhotoBusy(false); }
+  };
 
   useEffect(() => {
     if (!profile) return;
@@ -63,6 +78,13 @@ export default function EditProfile() {
       <Stack.Screen options={{ title: 'Your profile' }} />
       <ScrollView contentContainerStyle={{ padding: 24, gap: 16, width: '100%', maxWidth: 560, alignSelf: 'center' }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Title>Your profile</Title>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          <Pressable onPress={changePhoto} accessibilityRole="button" accessibilityLabel="Change profile photo"><Avatar who={profile} size={84} /></Pressable>
+          <View style={{ gap: 6 }}>
+            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={changePhoto}>{photoBusy ? 'Saving…' : profile?.avatar_path ? 'Change photo' : 'Add a photo'}</Body>
+            {profile?.avatar_path && !photoBusy ? <Body muted size={14} style={{ textDecorationLine: 'underline' }} onPress={dropPhoto}>Remove</Body> : null}
+          </View>
+        </View>
         <Field label="Name" value={name} onChangeText={setName} maxLength={60} placeholder="How friends know you" textContentType="name" />
         <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} />
         <View style={{ gap: 6 }}>

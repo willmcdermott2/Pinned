@@ -13,7 +13,7 @@ export type Social = {
 };
 export const emptySocial: Social = { friends: [], incoming: [], outgoing: [], notices: [], status: () => null };
 
-const PROFILE_COLS = 'id,username,display_name,bio,home_course,handicap,created_at';
+const PROFILE_COLS = 'id,username,display_name,avatar_path,bio,home_course,handicap,created_at';
 
 export async function loadSocial(uid: string): Promise<Social> {
   const { data, error } = await supabase.from('friendships').select('*').or(`requester.eq.${uid},addressee.eq.${uid}`);

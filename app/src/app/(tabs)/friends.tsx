@@ -7,6 +7,7 @@ import { addFriend, removeFriend, searchGolfers } from '../../lib/social';
 import { useStore } from '../../lib/store';
 import { useColors } from '../../lib/theme';
 import { f1, nameOf, type Profile } from '../../lib/types';
+import { Avatar } from '../../components/avatar';
 
 const SITE = 'https://pinned-opal-three.vercel.app';
 
@@ -52,6 +53,7 @@ export default function Friends() {
 
   const Person = ({ p, children }: { p: Profile; children?: React.ReactNode }) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.line, flexWrap: 'wrap' }}>
+      <Avatar who={p} size={40} />
       <Pressable onPress={() => router.push(`/golfer/${p.username}`)} accessibilityRole="button" style={{ flex: 1, minWidth: 160 }}>
         <Serif>{nameOf(p)}</Serif>
         <Body muted size={14}>{['@' + p.username, null].filter(Boolean).join(' · ')}</Body>

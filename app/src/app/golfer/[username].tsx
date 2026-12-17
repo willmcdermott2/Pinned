@@ -9,6 +9,7 @@ import { useStore } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
 import { useColors } from '../../lib/theme';
 import { f1, nameOf, plural, TYPES, type PinScore, type Profile } from '../../lib/types';
+import { Avatar } from '../../components/avatar';
 
 export default function Golfer() {
   const c = useColors();
@@ -61,6 +62,7 @@ export default function Golfer() {
     <ScrollView contentContainerStyle={{ padding: 20, gap: 16, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 60 }}>
       <Stack.Screen options={{ title: '' }} />
       <View style={{ gap: 4 }}>
+        <Avatar who={p} size={76} />
         <Title size={38}>{nameOf(p)}</Title>
         <Body muted>{[p.display_name ? `@${p.username}` : null, home ? `Home club ${home.name}` : null].filter(Boolean).join(' · ')}</Body>
         {p.bio ? <Body style={{ marginTop: 6 }}>{p.bio}</Body> : null}

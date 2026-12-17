@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import { bandColor, serif, useColors } from '../lib/theme';
 import { nameOf, type Profile } from '../lib/types';
 import { Body, Card, Serif } from './ui';
+import { Avatar } from './avatar';
 
 type Item =
   | { key: string; at: string; kind: 'pin'; who: Profile; courseId: string; band: string }
@@ -65,7 +66,7 @@ export function FriendsFeed() {
             style={({ pressed }) => ({ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line, opacity: pressed ? 0.7 : 1 })}>
             {i.kind === 'photo' && i.photo.url
               ? <Image source={{ uri: i.photo.url }} style={{ width: 54, height: 54, borderRadius: 12, backgroundColor: c.soft }} />
-              : <View style={{ width: 10, height: 10, borderRadius: 5, marginHorizontal: 22, backgroundColor: i.kind === 'pin' ? bandColor(c, i.band) : c.gold }} />}
+              : <View style={{ width: 54, alignItems: 'center' }}><Avatar who={i.who} size={40} /><View style={{ position: 'absolute', right: 4, bottom: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: c.card, backgroundColor: i.kind === 'pin' ? bandColor(c, i.band) : c.gold }} /></View>}
             <View style={{ flex: 1, gap: 2 }}>
               <Body size={15}>
                 <Body size={15} style={{ fontWeight: '600' }}>{name}</Body>

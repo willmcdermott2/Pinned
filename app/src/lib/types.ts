@@ -9,7 +9,7 @@ export type Course = { id: string; name: string; place: string | null; country: 
 export type Gem = { course_id: string; name: string; place: string | null; country: string | null; type: string; score: number; mean_score: number; golfers: number; median_fee: number | null; fee_reports: number; hidden: boolean; points_per_100: number | null };
 export type PinScore = { user_id: string; course_id: string; band: Band; position: number; played_on: string | null; score: number; rank: number };
 export type WorldRow = { course_id: string; name: string; place: string | null; country: string | null; type: string; score: number; golfers: number; world_rank: number };
-export type Profile = { id: string; username: string; display_name: string | null; bio?: string | null; home_course?: string | null; handicap?: number | null; created_at?: string };
+export type Profile = { id: string; username: string; display_name: string | null; avatar_path?: string | null; bio?: string | null; home_course?: string | null; handicap?: number | null; created_at?: string };
 export const nameOf = (p: { username: string; display_name: string | null } | null | undefined) => (p ? p.display_name || `@${p.username}` : 'A golfer');
 export const where = (c: { place: string | null; country: string | null; region?: string | null }) =>
   [c.place, c.region && c.region !== c.place ? c.region : null, c.country].filter(Boolean).join(', ');

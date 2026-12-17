@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { setThemePref, useColors, useThemePref, type ThemePref } from '../lib/theme';
 import { nameOf } from '../lib/types';
 import { Body, Logo, Serif } from './ui';
+import { Avatar } from './avatar';
 
 export function MenuButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const c = useColors();
@@ -87,7 +88,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
         borderRightWidth: 1, borderRightColor: c.line, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 24, shadowOffset: { width: 6, height: 0 }, elevation: 12 }}>
         <ScrollView contentContainerStyle={{ paddingTop: insets.top + 18, paddingBottom: insets.bottom + 24, paddingHorizontal: 14, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, marginBottom: 14 }}>
-            <Logo size={44} />
+            {session && profile?.avatar_path ? <Avatar who={profile} size={44} /> : <Logo size={44} />}
             <View style={{ flex: 1 }}>
               <Serif size={22}>{session ? nameOf(profile) : 'pinned'}</Serif>
               {session && profile?.display_name ? <Body muted size={13}>@{profile.username}</Body> : null}

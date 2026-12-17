@@ -18,7 +18,7 @@ export async function listPhotos(opts: { courseId?: string; userId?: string; use
   if (!list.length) return list;
   const [{ data: signed }, { data: people }] = await Promise.all([
     supabase.storage.from(BUCKET).createSignedUrls(list.map(p => p.storage_path), 60 * 60),
-    supabase.from('profiles').select('id,username,display_name').in('id', [...new Set(list.map(p => p.user_id))]),
+    supabase.from('profiles').select('id,username,display_name,avatar_path').in('id', [...new Set(list.map(p => p.user_id))]),
   ]);
   const urls = new Map((signed ?? []).map(s => [s.path, s.signedUrl]));
   const names = new Map((people ?? []).map(p => [p.id, p.display_name || `@${p.username}`]));

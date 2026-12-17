@@ -5,10 +5,11 @@ import { tap } from '../lib/feel';
 import { supabase } from '../lib/supabase';
 import { serif, serifItalic, useColors } from '../lib/theme';
 import { Body, Button, Chip } from './ui';
+import { Avatar } from './avatar';
 
 type Review = { user_id: string; body: string; is_public: boolean; updated_at: string; likes: number; comments: number; liked: boolean; featured: string | null };
 type Comment = { id: string; parent_id: string | null; user_id: string; body: string | null; hidden: boolean; created_at: string; likes: number; liked: boolean; mine: boolean };
-type Who = Record<string, { name: string; username: string }>;
+type Who = Record<string, { name: string; username: string; avatar_path: string | null; display_name: string | null }>;
 
 export const ago = (iso: string) => {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -24,9 +25,9 @@ const engagement = (likes: number, replies: number) => likes + 2 * replies;
 async function names(ids: string[], into: Who): Promise<Who> {
   const need = [...new Set(ids)].filter(i => !into[i]);
   if (!need.length) return into;
-  const { data } = await supabase.from('profiles').select('id,username,display_name').in('id', need);
+  const { data } = await supabase.from('profiles').select('id,username,display_name,avatar_path').in('id', need);
   const out = { ...into };
-  for (const p of data ?? []) out[p.id] = { name: p.display_name || `@${p.username}`, username: p.username };
+  for (const p of data ?? []) out[p.id] = { name: p.display_name || `@${p.username}`, username: p.username, avatar_path: p.avatar_path ?? null, display_name: p.display_name };
   return out;
 }
 
@@ -78,9 +79,12 @@ export function CourseReviews({ courseId, uid, open: openParam, refreshKey }: { 
       {sorted.map(r => (
         <View key={r.user_id} style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 12, gap: 6 }}>
           {r.featured ? <Body size={12} style={{ alignSelf: 'flex-start', letterSpacing: 0.6, textTransform: 'uppercase', color: c.mut, borderWidth: 1, borderColor: c.line, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>{r.featured}</Body> : null}
-          <Body style={{ fontWeight: '700' }} onPress={who[r.user_id] && r.user_id !== uid ? () => router.push(`/golfer/${who[r.user_id].username}`) : undefined}>
-            {r.user_id === uid ? 'You' : who[r.user_id]?.name ?? 'A golfer'}{r.is_public ? '' : ' · only you'}
-          </Body>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Avatar who={who[r.user_id]} size={28} />
+            <Body style={{ fontWeight: '700', flex: 1 }} onPress={who[r.user_id] && r.user_id !== uid ? () => router.push(`/golfer/${who[r.user_id].username}`) : undefined}>
+              {r.user_id === uid ? 'You' : who[r.user_id]?.name ?? 'A golfer'}{r.is_public ? '' : ' · only you'}
+            </Body>
+          </View>
           <Body style={{ fontFamily: serif, fontSize: 17 }}>{r.body}</Body>
           <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
             <Action label={`${r.liked ? '♥' : '♡'} ${r.likes || ''}`.trim()} on={r.liked} onPress={() => like(r)} a11y={r.liked ? 'Unlike review' : 'Like review'} />
@@ -159,7 +163,10 @@ export function Thread({ courseId, reviewUser, uid, onChange }: { courseId: stri
     const name = m.mine ? 'You' : who[m.user_id]?.name ?? 'A golfer';
     return (
       <View key={m.id} style={{ marginLeft: reply ? 18 : 0, paddingLeft: reply ? 10 : 0, borderLeftWidth: reply ? 2 : 0, borderLeftColor: c.line, paddingVertical: 6, gap: 3 }}>
-        <Body size={14}><Body size={14} style={{ fontWeight: '700' }}>{name}</Body><Body size={13} muted>  {ago(m.created_at)}{m.hidden && m.body ? ' · hidden' : ''}</Body></Body>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Avatar who={who[m.user_id]} size={22} />
+          <Body size={14} style={{ flex: 1 }}><Body size={14} style={{ fontWeight: '700' }}>{name}</Body><Body size={13} muted>  {ago(m.created_at)}{m.hidden && m.body ? ' · hidden' : ''}</Body></Body>
+        </View>
         {m.body === null
           ? <Body muted size={15} style={{ fontFamily: serifItalic }}>Comment removed</Body>
           : <Body size={15}>{m.body}</Body>}

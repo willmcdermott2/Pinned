@@ -10,6 +10,7 @@ import { useStore } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
 import { bandColor, serif, useColors } from '../../lib/theme';
 import { f1, nameOf, plural, TYPES, type PinScore, type Profile } from '../../lib/types';
+import { Avatar } from '../../components/avatar';
 
 const SITE = 'https://pinned-opal-three.vercel.app';
 
@@ -36,7 +37,7 @@ export default function GroupPage() {
     const { data: mem } = await supabase.from('group_members').select('user_id,role').eq('group_id', id);
     const ids = (mem ?? []).map(m => m.user_id as string);
     const [{ data: ps }, { data: r }, { data: sc }, cd] = await Promise.all([
-      ids.length ? supabase.from('profiles').select('id,username,display_name').in('id', ids) : Promise.resolve({ data: [] }),
+      ids.length ? supabase.from('profiles').select('id,username,display_name,avatar_path').in('id', ids) : Promise.resolve({ data: [] }),
       supabase.rpc('group_ranking', { p_group: id }),
       ids.length ? supabase.from('pin_scores').select('*').in('user_id', ids) : Promise.resolve({ data: [] }),
       uid ? supabase.rpc('group_code', { p_group: id }) : Promise.resolve({ data: null }),
@@ -142,6 +143,7 @@ export default function GroupPage() {
           {members.map(m => (
             <Pressable key={m.id} onPress={() => router.push(`/golfer/${m.username}`)} accessibilityRole="button"
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+              <Avatar who={m} size={38} />
               <View style={{ flex: 1 }}>
                 <Serif size={18}>{nameOf(m)}{m.id === uid ? ' (you)' : ''}</Serif>
                 <Body muted size={13}>@{m.username}{m.role === 'owner' ? ' · organiser' : ''}</Body>

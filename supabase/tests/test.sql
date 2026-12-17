@@ -332,4 +332,14 @@ do $$ begin
   begin insert into group_polls(group_id, question, options) select id, 'sneaky', '["a","b"]' from g_ids where k='priv'; raise exception 'stranger made poll'; exception when insufficient_privilege then null; end;
 end $$;
 commit;
+-- Profile photos
+do $$ begin assert (select public from storage.buckets where id='avatars'), 'avatar bucket public'; end $$;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+insert into storage.objects(bucket_id, name) values ('avatars', '11111111-1111-1111-1111-111111111111/a1.jpg');
+update profiles set avatar_path = '11111111-1111-1111-1111-111111111111/a1.jpg' where id = auth.uid();
+do $$ begin
+  begin insert into storage.objects(bucket_id, name) values ('avatars', '22222222-2222-2222-2222-222222222222/x.jpg'); raise exception 'wrote in another folder'; exception when insufficient_privilege then null; end;
+  begin update profiles set avatar_path = '22222222-2222-2222-2222-222222222222/x.jpg' where id = auth.uid(); raise exception 'pointed at another folder'; exception when check_violation then null; end;
+end $$;
+commit;
 select 'ALL TESTS PASSED' as result;
