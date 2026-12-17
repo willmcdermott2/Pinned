@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { CourseRow } from '../../components/rows';
 import { Screen } from '../../components/screen';
+import { SkeletonRows } from '../../components/skeleton';
 import { Body, Card, Chip, Title } from '../../components/ui';
 import { useStore } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
@@ -47,7 +48,7 @@ export default function Gems() {
           <Chip label="Loved by the few" on={kind === 'few'} onPress={() => setKind('few')} />
           <Chip label="Best value" on={kind === 'value'} onPress={() => setKind('value')} />
         </View>
-        {gems === null ? <Body muted style={{ textAlign: 'center', paddingVertical: 20 }}>Loading…</Body>
+        {gems === null ? <SkeletonRows n={5} />
           : rows.length ? rows.map((g, i) => {
             const m = mineMap.get(g.course_id);
             const note = [plural(g.golfers, 'golfer'), m ? `your #${m.rank}` : null].filter(Boolean).join(' · ');

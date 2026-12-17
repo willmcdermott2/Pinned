@@ -23,7 +23,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="world" options={{ title: 'Top 100', tabBarIcon: ({ color }) => <Icon d="globe" color={String(color)} /> }} />
       <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: ({ color }) => <Icon d="map" color={String(color)} /> }} />
       <Tabs.Screen name="gems" options={{ title: 'Gems', tabBarIcon: ({ color }) => <Icon d="gem" color={String(color)} /> }} />
-      <Tabs.Screen name="photos" options={{ href: null, title: 'Photos' }} />
+      <Tabs.Screen name="photos" options={{ href: null, title: 'Gallery' }} />
       <Tabs.Screen name="friends" options={{ title: 'Friends', tabBarBadge: social.incoming.length || undefined, tabBarBadgeStyle: { backgroundColor: c.meh, color: '#fff' }, tabBarIcon: ({ color }) => <Icon d="people" color={String(color)} /> }} />
     </Tabs>
   );

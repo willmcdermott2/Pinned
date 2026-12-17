@@ -1,7 +1,9 @@
 import { Newsreader_400Regular, Newsreader_400Regular_Italic, Newsreader_500Medium, useFonts } from '@expo-google-fonts/newsreader';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
 import { View } from 'react-native';
+import { Intro } from '../components/intro';
 import { StoreProvider } from '../lib/store';
 import { useColors, useScheme } from '../lib/theme';
 
@@ -9,9 +11,10 @@ export default function Root() {
   const [loaded] = useFonts({ Newsreader_400Regular, Newsreader_500Medium, Newsreader_400Regular_Italic });
   const c = useColors();
   const scheme = useScheme();
-  if (!loaded) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  const [intro, setIntro] = useState(true);
   return (
-    <StoreProvider>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    {loaded ? <StoreProvider>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShadowVisible: false, headerStyle: { backgroundColor: c.bg }, headerTintColor: c.ink, headerTitleStyle: { fontFamily: 'Newsreader_500Medium' }, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -19,9 +22,12 @@ export default function Root() {
         <Stack.Screen name="pin" options={{ presentation: 'modal', title: 'Pin a course' }} />
         <Stack.Screen name="course/[id]" options={{ title: '' }} />
         <Stack.Screen name="add-photo" options={{ presentation: 'modal', title: 'Add a photo' }} />
+        <Stack.Screen name="onboard" options={{ presentation: 'modal', title: "Courses you've played" }} />
         <Stack.Screen name="profile" options={{ presentation: 'modal', title: 'Your profile' }} />
         <Stack.Screen name="golfer/[username]" options={{ title: '' }} />
       </Stack>
-    </StoreProvider>
+    </StoreProvider> : null}
+    {intro ? <Intro fontsReady={loaded} onDone={() => setIntro(false)} /> : null}
+    </View>
   );
 }

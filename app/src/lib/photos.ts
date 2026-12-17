@@ -7,10 +7,11 @@ const BUCKET = 'course-photos';
 
 // Reads visible photos (the database's rules decide what this person may see),
 // then signs short-lived links and looks up who posted each one.
-export async function listPhotos(opts: { courseId?: string; userId?: string; limit?: number } = {}): Promise<Photo[]> {
+export async function listPhotos(opts: { courseId?: string; userId?: string; userIds?: string[]; limit?: number } = {}): Promise<Photo[]> {
   let q = supabase.from('photos').select('*').order('created_at', { ascending: false }).limit(opts.limit ?? 60);
   if (opts.courseId) q = q.eq('course_id', opts.courseId);
   if (opts.userId) q = q.eq('user_id', opts.userId);
+  if (opts.userIds) q = q.in('user_id', opts.userIds.length ? opts.userIds : ['00000000-0000-0000-0000-000000000000']);
   const { data, error } = await q;
   if (error) throw error;
   const list = (data ?? []) as Photo[];

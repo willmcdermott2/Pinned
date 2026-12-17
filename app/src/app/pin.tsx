@@ -1,7 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
 import { Body, Button, Card, Chip, Field, Pill, Serif, Title } from '../components/ui';
+import { FadeIn } from '../components/fade';
+import { success, tap } from '../lib/feel';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
 import { bandColor, serif, serifItalic, useColors } from '../lib/theme';
@@ -11,8 +13,10 @@ type Step = 'pick' | 'new' | 'feel' | 'cmp' | 'saving' | 'done';
 
 export default function Pin() {
   const c = useColors();
-  const params = useLocalSearchParams<{ course?: string }>();
-  const { courses, course, mine, session, reload, addCourse, bucket, toggleBucket } = useStore();
+  const params = useLocalSearchParams<{ course?: string; queue?: string }>();
+  const [queue, setQueue] = useState<string[]>(params.queue ? String(params.queue).split(',').filter(Boolean) : []);
+  const [myType, setMyType] = useState<string | null>(null);
+  const { courses, course, mine, session, reload, addCourse, bucket, toggleBucket, hero } = useStore();
   const uid = session?.user.id;
   const [step, setStep] = useState<Step>(params.course ? 'feel' : 'pick');
   const [q, setQ] = useState('');
@@ -60,6 +64,7 @@ export default function Pin() {
     const mid = (lo + hi) >> 1;
     let nl = lo, nh = hi;
     if (w === 'new') nh = mid; else if (w === 'old') nl = mid + 1; else { nl = mid + 1; nh = mid + 1; }
+    tap();
     setHist([...hist, [lo, hi]]); setLo(nl); setHi(nh);
     if (nl >= nh) finish(bandSel, nl);
   }
@@ -83,7 +88,9 @@ export default function Pin() {
       const f = fee.trim().replace(/^£/, '');
       await supabase.from('pins').update({ green_fee: f ? Number(f) : null }).eq('user_id', uid).eq('course_id', co.id);
       if (bucket.includes(co.id)) await toggleBucket(co.id).catch(() => {});
+      if (myType) await supabase.rpc('vote_course_type', { p_course: co.id, p_type: myType }).then(() => {}, () => {});
       await reload();
+      success();
       setStep('done');
     } catch (e: any) {
       setErr(`Could not pin: ${e?.message ?? e}`);
@@ -132,7 +139,13 @@ export default function Pin() {
   if (step === 'feel' && co) return (
     <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled">
       <Title>How was {co.name}?</Title>
-      <Body muted>{where(co)} · {co.type}</Body>
+      <Body muted>{[where(co), co.type !== 'Other' ? co.type : null].filter(Boolean).join(' · ')}</Body>
+      {!co.verified && !co.custom ? <View style={{ gap: 8 }}>
+        <Body size={15} style={{ fontWeight: '600' }}>{co.type === 'Other' ? 'What type of course is it?' : 'Course type (fix it if this is wrong)'}</Body>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {TYPES.map(t => <Chip key={t} label={t} on={(myType ?? co.type) === t} onPress={() => { tap(); setMyType(myType === t ? null : t); }} />)}
+        </View>
+      </View> : null}
       <Field label="Month played (optional)" value={played} onChangeText={setPlayed} placeholder="YYYY-MM" maxLength={7} keyboardType="numbers-and-punctuation" />
       <Field label="Green fee you paid, £ (optional)" value={fee} onChangeText={setFee} placeholder="e.g. 85" maxLength={5} keyboardType="number-pad" />
       <Field label="Your review (optional)" value={review} onChangeText={setReview} multiline maxLength={4000} placeholder="Greens, routing, the hole you'll never forget…" style={{ minHeight: 110, textAlignVertical: 'top' }} />
@@ -152,10 +165,11 @@ export default function Pin() {
   if (step === 'cmp' && co) {
     const mid = (lo + hi) >> 1, other = course(cand[mid]), tot = Math.max(1, Math.ceil(Math.log2(cand.length + 1)));
     const Opt = ({ x, w }: { x: Course; w: 'new' | 'old' }) => (
-      <Pressable onPress={() => pick(w)} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, minWidth: 220, minHeight: 150, borderRadius: 20, borderWidth: 1.5, borderColor: pressed ? c.accent : 'transparent', backgroundColor: c.card, padding: 18, alignItems: 'center', justifyContent: 'center', gap: 8 })}>
+      <Pressable onPress={() => pick(w)} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, minWidth: 220, minHeight: 150, borderRadius: 20, borderWidth: 1.5, borderColor: pressed ? c.accent : 'transparent', backgroundColor: c.card, padding: 18, transform: [{ scale: pressed ? 0.97 : 1 }], alignItems: 'center', justifyContent: 'center', gap: 8 })}>
+        {hero(x.id) ? <Image source={{ uri: hero(x.id)! }} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, backgroundColor: c.soft }} resizeMode="cover" /> : null}
         <Serif size={21} style={{ textAlign: 'center' }}>{x.name}</Serif>
         <Body muted size={14} style={{ textAlign: 'center' }}>{where(x)}</Body>
-        <View style={{ alignSelf: 'center' }}><Pill label={x.type} /></View>
+        {x.type !== 'Other' ? <View style={{ alignSelf: 'center' }}><Pill label={x.type} /></View> : null}
       </Pressable>
     );
     return (
@@ -163,11 +177,11 @@ export default function Pin() {
         <Title>Which did you prefer?</Title>
         <Body muted>Head-to-head {hist.length + 1} of about {tot}</Body>
         <View style={{ height: 4, borderRadius: 2, backgroundColor: c.line }}><View style={{ height: 4, borderRadius: 2, backgroundColor: c.accent, width: `${Math.min(100, (hist.length / tot) * 100)}%` }} /></View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+        <FadeIn key={`${lo}-${hi}`} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
           <Opt x={co} w="new" />
           <Body style={{ fontFamily: serifItalic, fontSize: 20, color: c.mut }}>or</Body>
           <Opt x={other} w="old" />
-        </View>
+        </FadeIn>
         <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
           <Button kind="ghost" title="Too close to call" onPress={() => pick('tie')} />
           {hist.length > 0 && <Button kind="ghost" title="Undo" onPress={() => { const [a, b] = hist[hist.length - 1]; setHist(hist.slice(0, -1)); setLo(a); setHi(b); }} />}
@@ -181,15 +195,21 @@ export default function Pin() {
   const r = mine.find(x => x.course_id === co?.id);
   return (
     <ScrollView contentContainerStyle={[wrap, { alignItems: 'center' }]}>
-      <Card style={{ alignItems: 'center', gap: 6, width: '100%' }}>
+      <FadeIn style={{ width: '100%' }}><Card style={{ alignItems: 'center', gap: 6, width: '100%' }}>
         <Body muted>{co?.name} is pinned at</Body>
         <Body style={{ fontFamily: serif, fontSize: 64, lineHeight: 70 }}>#{r?.rank ?? '?'}</Body>
         <Body>on your list, scoring <Body style={{ fontWeight: '700' }}>{r ? f1(r.score) : '?'}</Body> out of 10.</Body>
-      </Card>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setStep('pick'); }} />
+      </Card></FadeIn>
+      {queue.length ? <>
+        <Button title={`Next: ${course(queue[0]).name}`} onPress={() => {
+          const [next, ...rest] = queue;
+          setQueue(rest); setCo(course(next)); setReview(''); setPlayed(''); setFee(''); setMyType(null); setErr(''); setStep('feel');
+        }} />
+        <Body muted size={14}>{queue.length} more to rank · <Body muted size={14} style={{ textDecorationLine: 'underline' }} onPress={() => router.back()}>finish later</Body></Body>
+      </> : <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setFee(''); setMyType(null); setStep('pick'); }} />
         <Button kind="ghost" title="Done" onPress={() => router.back()} />
-      </View>
+      </View>}
     </ScrollView>
   );
 }

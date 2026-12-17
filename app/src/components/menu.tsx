@@ -60,9 +60,10 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
     ['Map', '/map'],
     ['Hidden gems', '/gems'],
     ['Friends', '/friends', social.incoming.length ? String(social.incoming.length) : undefined],
-    ['Photos', '/photos'],
+    ['Gallery', '/photos'],
+    ['Add a photo', '/add-photo'],
     ['My profile', '/profile'],
-  ] : [['My courses', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Photos', '/photos']];
+  ] : [['My courses', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Gallery', '/photos']];
 
   const Row = ({ label, onPress, badge, strong }: { label: string; onPress: () => void; badge?: string; strong?: boolean }) => (
     <Pressable onPress={onPress} accessibilityRole="button"
@@ -92,8 +93,8 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
             <Pressable onPress={() => go('/pin')} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 999, backgroundColor: c.accent, opacity: pressed ? 0.8 : 1 })}>
               <Text style={{ color: c.onAccent, fontWeight: '600', fontSize: 15 }}>Pin a course</Text>
             </Pressable>
-            <Pressable onPress={() => go('/add-photo')} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
-              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 15 }}>Add a photo</Text>
+            <Pressable onPress={() => go('/onboard')} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 15 }}>Add several</Text>
             </Pressable>
           </View> : null}
           {nav.map(([label, href, badge]) => <Row key={label} label={label} badge={badge} onPress={() => go(href)} />)}

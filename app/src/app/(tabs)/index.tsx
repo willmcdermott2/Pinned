@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { FriendsFeed } from '../../components/feed';
 import { CourseRow } from '../../components/rows';
 import { Screen } from '../../components/screen';
+import { SkeletonRows } from '../../components/skeleton';
 import { Body, Button, Card, Chip, Pill, Score, Serif, Title } from '../../components/ui';
 import { useStore } from '../../lib/store';
 import { serif, useColors } from '../../lib/theme';
@@ -10,7 +12,7 @@ import { f1, TYPES, where } from '../../lib/types';
 
 export default function MyCourses() {
   const c = useColors();
-  const { session, mine, course, reload, bucket } = useStore();
+  const { session, mine, course, reload, bucket, ready } = useStore();
   const [type, setType] = useState('All');
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
@@ -22,12 +24,14 @@ export default function MyCourses() {
       <Button title="Create an account" onPress={() => router.push('/auth?mode=signup')} />
     </Card></Screen>
   );
+  if (!ready) return <Screen><Card><SkeletonRows n={6} /></Card></Screen>;
   if (!mine.length) return (
     <Screen refreshing={refreshing} onRefresh={refresh}><Card style={{ alignItems: 'center', gap: 12, paddingVertical: 36 }}>
       <Title size={30}>Your board is empty</Title>
-      <Body muted style={{ textAlign: 'center', maxWidth: 440 }}>Pick a course you've played, say how it felt, then settle a few head-to-heads to pin it to its exact place on your list.</Body>
-      <Button title="Pin your first course" onPress={() => router.push('/pin')} />
-    </Card></Screen>
+      <Body muted style={{ textAlign: 'center', maxWidth: 440 }}>Tick the courses you've played, then settle a few quick head-to-heads for each to pin it to its exact place on your list.</Body>
+      <Button title="Add the courses you've played" onPress={() => router.push('/onboard')} />
+      <Button kind="ghost" title="Pin just one" onPress={() => router.push('/pin')} />
+    </Card><FriendsFeed /></Screen>
   );
 
   const byType = [...TYPES, 'Other'].map(t => {
@@ -46,9 +50,16 @@ export default function MyCourses() {
           <Card key={String(l)} style={{ flex: 1, padding: 14 }}><Title size={30}>{n}</Title><Body muted size={13}>{l}</Body></Card>
         ))}
       </View>
+      <FriendsFeed />
       <Card style={{ gap: 4 }}>
         <Title size={30}>{type === 'All' ? 'My courses' : `${type} courses`}</Title>
-        <Body muted>{rows.length} pinned</Body>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <Body muted>{rows.length} pinned</Body>
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push({ pathname: '/photos', params: { who: 'mine' } })}>My gallery</Body>
+            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/onboard')}>Add several at once</Body>
+          </View>
+        </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12 }}>
           {['All', ...byType.map(x => x.t)].map(t => <Chip key={t} label={t} on={t === type} onPress={() => setType(t)} />)}
         </View>

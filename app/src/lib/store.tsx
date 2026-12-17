@@ -19,6 +19,7 @@ type Store = {
   addCourse: (c: Course) => void;
   social: Social;
   bucket: string[];
+  hero: (courseId: string) => string | null;
   toggleBucket: (courseId: string) => Promise<void>;
   reloadSocial: () => Promise<void>;
   unread: number;
@@ -58,6 +59,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [social, setSocial] = useState<Social>(emptySocial);
   const [seen, setSeenAt] = useState('');
   const [bucket, setBucket] = useState<string[]>([]);
+  const [heroes, setHeroes] = useState<Map<string, string>>(new Map());
+  // Course hero photos: files named <course id>.jpg in the public course-heroes bucket.
+  useEffect(() => {
+    supabase.storage.from('course-heroes').list('', { limit: 1000, sortBy: { column: 'name', order: 'asc' } }).then(({ data }) => {
+      const m = new Map<string, string>();
+      for (const f of data ?? []) {
+        const id = f.name.replace(/\.(jpe?g|png|webp)$/i, '').toLowerCase();
+        if (id !== f.name) m.set(id, supabase.storage.from('course-heroes').getPublicUrl(f.name).data.publicUrl + (f.updated_at ? `?v=${Date.parse(f.updated_at)}` : ''));
+      }
+      setHeroes(m);
+    }, () => {});
+  }, []);
   const uid = session?.user.id ?? null;
 
   useEffect(() => { getSeen().then(setSeenAt).catch(() => {}); }, []);
@@ -121,11 +134,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reloadAll = useCallback(async () => { await Promise.all([reload(), reloadSocial(), loadBucket()]); }, [reload, reloadSocial, loadBucket]);
 
   const value = useMemo<Store>(() => ({
-    ready, error, session, profile, courses, mine, world, progress, reload: reloadAll, social, bucket, toggleBucket, reloadSocial, unread, markSeen,
+    ready, error, session, profile, courses, mine, world, progress, reload: reloadAll, social, bucket, toggleBucket, hero: id => heroes.get(id) ?? null, reloadSocial, unread, markSeen,
     launched: !!progress && progress.qualifying_courses >= progress.launch_courses,
     course: id => courses.get(id) ?? { id, name: 'Unknown course', place: '', country: '', type: 'Other', booking_url: null },
     addCourse: c => setCourses(prev => new Map(prev).set(c.id, c)),
-  }), [ready, error, session, profile, courses, mine, world, progress, reloadAll, social, bucket, toggleBucket, reloadSocial, unread, markSeen]);
+  }), [ready, error, session, profile, courses, mine, world, progress, reloadAll, social, bucket, toggleBucket, heroes, reloadSocial, unread, markSeen]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

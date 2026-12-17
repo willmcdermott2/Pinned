@@ -182,4 +182,28 @@ do $$ begin
   assert (select hidden from hidden_gems where course_id='pine-valley'), 'few golfers = hidden';
 end $$;
 commit;
+
+-- Course type votes: imported courses follow golfers, hand-checked ones don't move
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+do $$ begin
+  assert vote_course_type('tenby-golf-club','Links')='Links', 'first vote sets type';
+  assert vote_course_type('ganton','Links')='Heathland', 'hand-checked course keeps type';
+  begin update courses set type='Desert' where id='tenby-golf-club'; raise exception 'direct edit'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+select vote_course_type('tenby-golf-club','Parkland');
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+do $$ begin
+  assert vote_course_type('tenby-golf-club','Links')='Links', 'majority wins';
+  assert (select count(*) from course_type_votes)=1, 'only own votes visible';
+end $$;
+commit;
+begin; set local role anon;
+do $$ begin
+  begin perform vote_course_type('tenby-golf-club','Links'); raise exception 'anon voted'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+do $$ begin assert (select public from storage.buckets where id='course-heroes'), 'hero bucket public'; end $$;
 select 'ALL TESTS PASSED' as result;

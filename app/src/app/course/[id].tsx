@@ -1,20 +1,21 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { PhotoGrid } from '../../components/photos';
-import { Body, Button, Card, Pill, Serif, Title } from '../../components/ui';
+import { Body, Button, Card, Chip, Pill, Serif, Title } from '../../components/ui';
 import { deletePhoto, listPhotos, type Photo } from '../../lib/photos';
 import { useStore } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
 import { serif, useColors } from '../../lib/theme';
-import { f1, plural, where } from '../../lib/types';
+import { f1, plural, TYPES, where } from '../../lib/types';
+import { tap } from '../../lib/feel';
 
 type Review = { user_id: string; body: string; is_public: boolean; updated_at: string };
 
 export default function CourseScreen() {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { course, courses, ready, mine, world, session, reload, launched, bucket, toggleBucket, social } = useStore();
+  const { course, courses, ready, mine, world, session, reload, launched, bucket, toggleBucket, social, hero, addCourse } = useStore();
   const co = course(id);
   const uid = session?.user.id;
   const mr = mine.find(x => x.course_id === id);
@@ -32,6 +33,19 @@ export default function CourseScreen() {
       .then(({ data }) => setFriendPins(((data ?? []) as any[]).sort((a, b) => b.score - a.score)));
   }, [id, friendIds]);
   const onBucket = bucket.includes(id);
+  const [myVote, setMyVote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    supabase.from('course_type_votes').select('type').eq('course_id', id).eq('user_id', uid).maybeSingle().then(({ data }) => setMyVote(data?.type ?? null), () => {});
+  }, [id, uid]);
+  const vote = async (t: string) => {
+    tap(); setMyVote(t);
+    const { data, error } = await supabase.rpc('vote_course_type', { p_course: id, p_type: t });
+    if (!error && data) addCourse({ ...co, type: String(data) });
+  };
+  // The owner's photo for this course, or else the newest public photo a golfer took.
+  const heroUrl = hero(id) ?? photos.find(p => p.visibility === 'public')?.url ?? null;
+  const heroBy = hero(id) ? null : photos.find(p => p.visibility === 'public')?.by;
   const loadPhotos = useCallback(() => { listPhotos({ courseId: id, limit: 40 }).then(setPhotos).catch(() => setPhotos([])); }, [id]);
   useFocusEffect(useCallback(() => { loadPhotos(); }, [loadPhotos]));
 
@@ -71,8 +85,16 @@ export default function CourseScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 16, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 60 }}>
       <Stack.Screen options={{ title: '' }} />
+      {heroUrl ? <View style={{ borderRadius: 22, overflow: 'hidden', backgroundColor: c.card }}>
+        <Image source={{ uri: heroUrl }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="cover" accessibilityLabel={`Photo of ${co.name}`} />
+        {heroBy ? <Body size={12} style={{ position: 'absolute', right: 10, bottom: 8, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>Photo: {heroBy}</Body> : null}
+      </View> : null}
       <Title size={38}>{co.name}</Title>
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><Pill label={co.type} /><Body muted>{where(co)}</Body></View>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{co.type !== 'Other' && <Pill label={co.type} />}<Body muted>{[where(co), co.holes ? `${co.holes} holes` : null].filter(Boolean).join(' · ')}</Body></View>
+      {uid && !co.verified ? <View style={{ gap: 8 }}>
+        <Body muted size={14}>{co.type === 'Other' ? 'What type of course is it? Tap to tell other golfers.' : myVote ? 'Thanks. Change your answer any time.' : 'Course type wrong? Tap the right one.'}</Body>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{TYPES.map(t => <Chip key={t} label={t} on={(myVote ?? null) === t} onPress={() => vote(t)} />)}</View>
+      </View> : null}
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={{ flex: 1, padding: 16 }}><Body style={{ fontFamily: serif, fontSize: 26 }}>{mr ? `#${mr.rank} · ${f1(mr.score)}` : 'Not pinned'}</Body><Body muted size={14}>your list</Body></Card>
         {launched && <Card style={{ flex: 1, padding: 16 }}><Body style={{ fontFamily: serif, fontSize: 26 }}>{wr ? `#${wi + 1} · ${f1(wr.score)}` : 'Unranked'}</Body><Body muted size={14}>Top 100{wr ? `, ${plural(wr.golfers, 'golfer')}` : ''}</Body></Card>}
@@ -110,7 +132,13 @@ export default function CourseScreen() {
         <Serif size={22} style={{ flexGrow: 1 }}>Photos</Serif>
         <Button kind="ghost" title="Add a photo" onPress={() => router.push(uid ? { pathname: '/add-photo', params: { course: id } } : '/auth')} />
       </View>
-      {photos.length ? <PhotoGrid photos={photos} showCourse={false} onDelete={p => deletePhoto(p).then(loadPhotos)} /> : <Body muted>No photos of this course yet.</Body>}
+      {photos.length ? <>
+        <PhotoGrid photos={photos.slice(0, 6)} showCourse={false} onDelete={p => deletePhoto(p).then(loadPhotos)} />
+        <View style={{ flexDirection: 'row', gap: 18, flexWrap: 'wrap' }}>
+          {uid && photos.some(p => p.user_id === uid) ? <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push({ pathname: '/photos', params: { course: id, who: 'mine' } })}>My photos here ({photos.filter(p => p.user_id === uid).length})</Body> : null}
+          <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push({ pathname: '/photos', params: { course: id, who: 'all' } })}>View gallery{photos.length > 6 ? ` (${photos.length})` : ''}</Body>
+        </View>
+      </> : <Body muted>No photos of this course yet.</Body>}
     </ScrollView>
   );
 }
