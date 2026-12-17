@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Platform, Pressable, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, Platform, Pressable, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { Header, SwipeMenu } from '../../components/screen';
@@ -18,6 +18,8 @@ import { Modal, ScrollView } from 'react-native';
 type Dot = { co: Course; x: number; y: number };
 type Filter = 'all' | 'played' | 'bucket' | 'top';
 const MAX_ZOOM = 1500;
+// The map is drawn this much beyond each edge of the screen, so a drag shows map rather than blank space.
+const MARGIN = 0.35;
 const HOME_NATIONS = ['Scotland', 'England', 'Wales', 'Northern Ireland', 'Ireland'];
 const WORLD_RANK = new Map(WORLD_FEATURED.map((id, i) => [id, i]));
 type Place = { country: string; region: string | null };
@@ -130,8 +132,20 @@ export default function MapScreen() {
   const fit = size.w && size.h ? Math.max(MAP_W / size.w, MAP_H / size.h) : 1;
   const upp = fit / view.z;
   const vw = size.w * upp, vh = size.h * upp;
-  const vb = `${view.cx - vw / 2} ${view.cy - vh / 2} ${vw} ${vh}`;
-  const viewRef = useRef(view); viewRef.current = view;
+  const vb = `${view.cx - vw * (0.5 + MARGIN)} ${view.cy - vh * (0.5 + MARGIN)} ${vw * (1 + 2 * MARGIN)} ${vh * (1 + 2 * MARGIN)}`;
+  // Smooth gestures: while a finger is down the drawn map isn't redrawn. It is moved and scaled as a
+  // picture (cheap), and redrawn once at the new view when the gesture ends.
+  const gesturing = useRef(false);
+  const viewRef = useRef(view); if (!gesturing.current) viewRef.current = view;
+  const drawnRef = useRef(view); drawnRef.current = view;
+  const tx = useRef(new Animated.Value(0)).current, ty = useRef(new Animated.Value(0)).current, sc = useRef(new Animated.Value(1)).current;
+  useLayoutEffect(() => { tx.setValue(0); ty.setValue(0); sc.setValue(1); }, [view, tx, ty, sc]);
+  const showLive = () => {
+    const d = drawnRef.current, l = viewRef.current, sz = sizeRef.current;
+    const ft = sz.w && sz.h ? Math.max(MAP_W / sz.w, MAP_H / sz.h) : 1, ul = ft / l.z;
+    sc.setValue(l.z / d.z); tx.setValue((d.cx - l.cx) / ul); ty.setValue((d.cy - l.cy) / ul);
+  };
+  const commit = () => { gesturing.current = false; setView({ ...viewRef.current }); };
   const homed = useRef(false);
   const boxZoom = (b: Box, f = 0) => {
     const ft = size.w && size.h ? Math.max(MAP_W / size.w, MAP_H / size.h) : 1;
@@ -170,20 +184,22 @@ export default function MapScreen() {
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: e => { const v = viewRef.current; g.current = { x: 0, y: 0, dist: dist(e), z: v.z, cx: v.cx, cy: v.cy, moved: false, pinch: false }; },
+    onPanResponderGrant: e => { gesturing.current = true; const v = viewRef.current; g.current = { x: 0, y: 0, dist: dist(e), z: v.z, cx: v.cx, cy: v.cy, moved: false, pinch: false }; },
     onPanResponderMove: (e, s) => {
       const st = g.current, u = uppRef.current;
       const d = dist(e);
       if (d && !st.dist) { st.dist = d; st.z = viewRef.current.z; }
-      if (d && st.dist) { st.pinch = true; st.moved = true; const nz = Math.min(MAX_ZOOM, Math.max(1, st.z * d / st.dist)); setView(v => ({ ...v, z: nz })); return; }
+      if (d && st.dist) { st.pinch = true; st.moved = true; const nz = Math.min(MAX_ZOOM, Math.max(1, st.z * d / st.dist)); viewRef.current = { ...viewRef.current, z: nz }; showLive(); return; }
       if (Math.abs(s.dx) + Math.abs(s.dy) > 6) st.moved = true;
       const uu = st.pinch ? u : (sizeRef.current.w ? Math.max(MAP_W / sizeRef.current.w, MAP_H / sizeRef.current.h) / st.z : u);
-      setView(v => ({ ...v, cx: Math.min(MAP_W, Math.max(0, st.cx - s.dx * uu)), cy: Math.min(MAP_H, Math.max(0, st.cy - s.dy * uu)) }));
+      viewRef.current = { ...viewRef.current, cx: Math.min(MAP_W, Math.max(0, st.cx - s.dx * uu)), cy: Math.min(MAP_H, Math.max(0, st.cy - s.dy * uu)) };
+      showLive();
     },
     onPanResponderRelease: e => {
       if (!g.current.moved) pick(e.nativeEvent.locationX, e.nativeEvent.locationY);
-      settle();
+      commit(); settle();
     },
+    onPanResponderTerminate: () => { commit(); settle(); },
   }), [size.w, size.h]);
 
   // mouse wheel zoom on the web
@@ -224,7 +240,7 @@ export default function MapScreen() {
     return [...keep, ...best.values()];
   }, [filtered, area, step, uppD, filter, region, priority]);
   dotsRef.current = dots;
-  const hiddenCount = (area ? filtered.filter(d => d.x >= area[0] + (area[2] - area[0]) / 4 && d.x <= area[2] - (area[2] - area[0]) / 4 && d.y >= area[1] + (area[3] - area[1]) / 4 && d.y <= area[3] - (area[3] - area[1]) / 4).length : filtered.length) - dots.filter(d => !area || (d.x >= area[0] + (area[2] - area[0]) / 4 && d.x <= area[2] - (area[2] - area[0]) / 4 && d.y >= area[1] + (area[3] - area[1]) / 4 && d.y <= area[3] - (area[3] - area[1]) / 4)).length;
+  const hiddenCount = useMemo(() => (area ? filtered.filter(d => d.x >= area[0] + (area[2] - area[0]) / 4 && d.x <= area[2] - (area[2] - area[0]) / 4 && d.y >= area[1] + (area[3] - area[1]) / 4 && d.y <= area[3] - (area[3] - area[1]) / 4).length : filtered.length) - dots.filter(d => !area || (d.x >= area[0] + (area[2] - area[0]) / 4 && d.x <= area[2] - (area[2] - area[0]) / 4 && d.y >= area[1] + (area[3] - area[1]) / 4 && d.y <= area[3] - (area[3] - area[1]) / 4)).length, [filtered, dots, area]);
 
   const s = sel ? course(sel) : null;
   const sp = s ? mineMap.get(s.id) : undefined;
@@ -232,7 +248,7 @@ export default function MapScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <SwipeMenu style={{ flex: 0, zIndex: 10 }}>
+      <SwipeMenu style={{ flexGrow: 0, flexShrink: 0, flexBasis: 'auto', zIndex: 10 }}>
       <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 12, width: '100%', maxWidth: 1100, alignSelf: 'center', zIndex: 10 }}>
         <Header compact />
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -259,7 +275,8 @@ export default function MapScreen() {
         <View ref={box} style={{ flex: 1 }} onLayout={e => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...pan.panHandlers}
           accessibilityLabel={`Map of ${plural(dots.length, 'golf course')} around the world`}>
           {size.w > 0 && (
-            <Svg width={size.w} height={size.h} viewBox={vb} pointerEvents="none">
+            <Animated.View pointerEvents="none" style={{ position: 'absolute', left: -size.w * MARGIN, top: -size.h * MARGIN, width: size.w * (1 + 2 * MARGIN), height: size.h * (1 + 2 * MARGIN), transform: [{ translateX: tx }, { translateY: ty }, { scale: sc }] }}>
+            <Svg width={size.w * (1 + 2 * MARGIN)} height={size.h * (1 + 2 * MARGIN)} viewBox={vb} pointerEvents="none">
               <World w={1.2 * uppD} c={c} />
               {uppD < 2.5 ? <RegionLines w={0.9 * uppD} c={c} sel={region} /> : null}
               {upp < 1 ? REGIONS.filter(r => (r.box[2] - r.box[0]) / upp > 90 && r.label[0] > view.cx - vw / 2 && r.label[0] < view.cx + vw / 2 && r.label[1] > view.cy - vh / 2 && r.label[1] < view.cy + vh / 2).map(r => (
@@ -267,6 +284,7 @@ export default function MapScreen() {
               )) : null}
               <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} top={topRank} labels={uppD < 0.9 || filter === 'top'} sel={sel} />
             </Svg>
+            </Animated.View>
           )}
         </View>
         <View style={{ position: 'absolute', right: 12, top: 12, gap: 8 }}>
