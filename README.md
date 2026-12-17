@@ -67,3 +67,14 @@ Course hero photos in `course_hero_photos` (`supabase/hero_photos.sql`) come fro
 each under the licence recorded with it (so far all CC BY-SA 2.0, from Geograph Britain and Ireland).
 The app shows the photographer and licence on every one; only add photos whose licence allows this,
 or that a club has given written permission for.
+
+## TestFlight (iPhone testers)
+
+Builds run in the cloud on EAS, using `app/eas.json`. From `app/`:
+
+```sh
+npx eas-cli@latest login                                  # free Expo account
+npx eas-cli@latest build --platform ios --profile production --auto-submit
+```
+
+The first run asks you to sign in with your Apple Developer account, then creates the signing certificate and the App Store Connect record. Build numbers go up by themselves. Before the first build, run `supabase/setup-step19-account-feedback.sql` in the Supabase SQL editor (account deletion and feedback). The privacy policy is `app/public/privacy.html`, served at `/privacy.html` on the web app.

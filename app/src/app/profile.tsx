@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Body, Button, Field, Serif, Title } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
@@ -8,6 +8,7 @@ import { serifItalic, useColors } from '../lib/theme';
 import { where } from '../lib/types';
 import { Avatar } from '../components/avatar';
 import { pickAvatar, removeAvatar } from '../lib/avatars';
+import { deleteMyAccount } from '../lib/account';
 
 export default function EditProfile() {
   const c = useColors();
@@ -21,6 +22,19 @@ export default function EditProfile() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const askDelete = () => {
+    if (!session) return;
+    const go = async () => {
+      setDeleting(true); setMsg('');
+      try { await deleteMyAccount(session.user.id); router.dismissAll(); }
+      catch { setMsg("Couldn't delete your account. Check your connection and try again."); }
+      finally { setDeleting(false); }
+    };
+    const warn = 'This removes your profile, pins, reviews, rounds, photos and friends for good. It cannot be undone.';
+    if (Platform.OS === 'web') { if (window.confirm(`Delete your account?\n\n${warn}`)) go(); return; }
+    Alert.alert('Delete your account?', warn, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: go }]);
+  };
   const changePhoto = async () => {
     if (!session) return;
     setPhotoBusy(true); setMsg('');
@@ -113,6 +127,11 @@ export default function EditProfile() {
         <Button title="Save" onPress={save} busy={busy} />
         {msg ? <Body muted>{msg}</Body> : null}
         <Button kind="ghost" title="See my public page" onPress={() => router.push(`/golfer/${profile.username}`)} />
+        <View style={{ height: 1, backgroundColor: c.line, marginTop: 24 }} />
+        <Body muted size={14}>Deleting your account removes everything you've added to pinned. Comments you've left stay, but no longer show who wrote them.</Body>
+        <Pressable onPress={askDelete} disabled={deleting} accessibilityRole="button" style={{ paddingVertical: 8 }}>
+          <Body size={15} style={{ color: c.meh, fontWeight: '600' }}>{deleting ? 'Deleting…' : 'Delete my account'}</Body>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
