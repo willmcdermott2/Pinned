@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
-import { Header } from '../../components/screen';
+import { Header, SwipeMenu } from '../../components/screen';
 import { Body, Button, Chip, Pill, Serif } from '../../components/ui';
 import { useStore } from '../../lib/store';
 import { FEATURED_RANK } from '../../lib/featured';
@@ -16,7 +16,7 @@ import { WORLD_FEATURED } from '../../lib/worldfeatured';
 import { Modal, ScrollView } from 'react-native';
 
 type Dot = { co: Course; x: number; y: number };
-type Filter = 'all' | 'played' | 'bucket';
+type Filter = 'all' | 'played' | 'bucket' | 'top';
 const MAX_ZOOM = 1500;
 const HOME_NATIONS = ['Scotland', 'England', 'Wales', 'Northern Ireland', 'Ireland'];
 const WORLD_RANK = new Map(WORLD_FEATURED.map((id, i) => [id, i]));
@@ -30,16 +30,19 @@ function boxOf(pts: { x: number; y: number }[]): Box {
 }
 
 // The dots, drawn once per zoom step so panning only moves the view box.
-const Dots = memo(function Dots({ dots, r, c, mine, bucket, sel }: { dots: Dot[]; r: number; c: Colors; mine: Map<string, PinScore>; bucket: Set<string>; sel: string | null }) {
-  const plain: Dot[] = [], marked: Dot[] = [];
-  for (const d of dots) (mine.has(d.co.id) || bucket.has(d.co.id) ? marked : plain).push(d);
+// Rings, all on a light centre: blue for courses you've played, gold for your bucket list,
+// black for the Top 100 (with its number when you're close), green for everything else.
+const Dots = memo(function Dots({ dots, r, c, mine, bucket, top, labels, sel }: { dots: Dot[]; r: number; c: Colors; mine: Map<string, PinScore>; bucket: Set<string>; top: Map<string, number>; labels: boolean; sel: string | null }) {
+  const plain: Dot[] = [], ranked: Dot[] = [], marked: Dot[] = [];
+  for (const d of dots) (mine.has(d.co.id) || bucket.has(d.co.id) ? marked : top.has(d.co.id) ? ranked : plain).push(d);
   return (
     <G>
       {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.5} fill={c.card} stroke={c.course} strokeWidth={r * 0.8} />)}
-      {marked.map(d => {
-        const p = mine.get(d.co.id);
-        return <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={p ? bandColor(c, p.band) : c.card} stroke={p ? c.card : c.gold} strokeWidth={r * 0.8} />;
-      })}
+      {ranked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.8} fill={c.card} stroke={c.ink} strokeWidth={r * 0.9} />)}
+      {marked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={c.card} stroke={mine.has(d.co.id) ? c.played : c.gold} strokeWidth={r * 0.9} />)}
+      {labels ? dots.filter(d => top.has(d.co.id)).map(d => (
+        <SvgText key={'n' + d.co.id} x={d.x + r * 2.6} y={d.y - r * 1.6} fontSize={r * 4.4} fontWeight="700" fill={c.ink}>{top.get(d.co.id)}</SvgText>
+      )) : null}
       {sel ? (() => { const d = dots.find(x => x.co.id === sel); return d ? <Circle cx={d.x} cy={d.y} r={r * 3.4} fill="none" stroke={c.ink} strokeWidth={r * 0.7} /> : null; })() : null}
     </G>
   );
@@ -85,13 +88,16 @@ export default function MapScreen() {
   const [regionsOpen, setRegionsOpen] = useState(false);
   const box = useRef<any>(null);
 
+  // The Top 100 (signed-in golfers only), by position.
+  const topRank = useMemo(() => new Map(session && launched ? world.slice(0, 100).map((w, i) => [w.course_id, i + 1] as [string, number]) : []), [world, session, launched]);
   const mineMap = useMemo(() => new Map(mine.map(r => [r.course_id, r])), [mine]);
   const bucketSet = useMemo(() => new Set(bucket), [bucket]);
   const all = useMemo(() => [...courses.values()].filter(x => x.lat != null && x.lon != null).map(co => ({ co, ...project(co.lon!, co.lat!) })), [courses]);
   const filtered = useMemo(() => {
     const base = place ? all.filter(d => d.co.country === place.country && (!place.region || d.co.region === place.region)) : all;
-    return filter === 'played' ? base.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? base.filter(d => bucketSet.has(d.co.id)) : base;
-  }, [all, filter, mineMap, bucketSet, place]);
+    return filter === 'played' ? base.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? base.filter(d => bucketSet.has(d.co.id))
+      : filter === 'top' ? base.filter(d => topRank.has(d.co.id)) : base;
+  }, [all, filter, mineMap, bucketSet, place, topRank]);
 
   // Countries and their regions, from the courses themselves, busiest first (GB & Ireland lead).
   const places = useMemo(() => {
@@ -110,8 +116,8 @@ export default function MapScreen() {
   const worldTop = useMemo(() => new Map((launched ? world.slice(0, 100) : []).map((w, i) => [w.course_id, 100 - i])), [world, launched]);
   const always = useMemo(() => new Set([...mineMap.keys(), ...bucketSet]), [mineMap, bucketSet]);
   const priority = useCallback((co: Course) =>
-    (always.has(co.id) ? 10000 : 0) + (worldTop.get(co.id) ?? 0) * 10 + (gems.get(co.id) ?? 0) * 40 + (FEATURED_RANK.has(co.id) ? 300 + FEATURED_RANK.get(co.id)! : 0) + (WORLD_RANK.has(co.id) ? 300 + WORLD_RANK.get(co.id)! : 0) + (co.holes && co.holes >= 18 ? 1 : 0),
-  [always, worldTop, gems]);
+    (always.has(co.id) ? 10000 : 0) + (topRank.has(co.id) ? 400 : 0) + (worldTop.get(co.id) ?? 0) * 10 + (gems.get(co.id) ?? 0) * 40 + (FEATURED_RANK.has(co.id) ? 300 + FEATURED_RANK.get(co.id)! : 0) + (WORLD_RANK.has(co.id) ? 300 + WORLD_RANK.get(co.id)! : 0) + (co.holes && co.holes >= 18 ? 1 : 0),
+  [always, worldTop, gems, topRank]);
 
 
   // map units per screen pixel at zoom 1: the whole map fits the box
@@ -220,12 +226,14 @@ export default function MapScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.bg }}>
+      <SwipeMenu style={{ flex: 0, zIndex: 10 }}>
       <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 12, width: '100%', maxWidth: 1100, alignSelf: 'center', zIndex: 10 }}>
         <Header compact />
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Chip label={`All ${all.length.toLocaleString()}`} on={filter === 'all'} onPress={() => setFilter('all')} />
           <Chip label={`Played ${mine.filter(m => course(m.course_id).lat != null).length}`} on={filter === 'played'} onPress={() => setFilter('played')} />
           <Chip label={`Bucket list ${bucket.length}`} on={filter === 'bucket'} onPress={() => setFilter('bucket')} />
+          {topRank.size ? <Chip label="Top 100" on={filter === 'top'} onPress={() => setFilter('top')} /> : null}
           <Chip label={place ? `${place.region ?? place.country} ×` : 'Countries & regions'} on={!!place} onPress={() => (place ? setPlace(null) : setRegionsOpen(true))} />
         </View>
         <View style={{ zIndex: 5 }}>
@@ -240,6 +248,7 @@ export default function MapScreen() {
           </View> : null}
         </View>
       </View>
+      </SwipeMenu>
       <View style={{ flex: 1, margin: 12, marginTop: 12, borderRadius: 22, overflow: 'hidden', backgroundColor: c.card, width: '100%', maxWidth: 1100, alignSelf: 'center' }}>
         <View ref={box} style={{ flex: 1 }} onLayout={e => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...pan.panHandlers}
           accessibilityLabel={`Map of ${plural(dots.length, 'golf course')} around the world`}>
@@ -250,7 +259,7 @@ export default function MapScreen() {
               {upp < 1 ? REGIONS.filter(r => (r.box[2] - r.box[0]) / upp > 90 && r.label[0] > view.cx - vw / 2 && r.label[0] < view.cx + vw / 2 && r.label[1] > view.cy - vh / 2 && r.label[1] < view.cy + vh / 2).map(r => (
                 <SvgText key={r.name} x={r.label[0]} y={r.label[1]} fontSize={11 * upp} fill={c.mut} textAnchor="middle" fontStyle="italic" opacity={0.85}>{r.name.replace(/^County /, 'Co. ')}</SvgText>
               )) : null}
-              <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} sel={sel} />
+              <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} top={topRank} labels={uppD < 0.9 || filter === 'top'} sel={sel} />
             </Svg>
           )}
         </View>

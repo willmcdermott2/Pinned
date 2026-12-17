@@ -1,22 +1,34 @@
-import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { router, useIsFocused } from 'expo-router';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { PanResponder, Pressable, RefreshControl, ScrollView, Text, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { useColors } from '../lib/theme';
-import { Menu, MenuButton } from './menu';
+import { Menu, MenuButton, onOpenMenu, openMenu } from './menu';
 import { Body, Button, Title } from './ui';
+
+/** A swipe to the right anywhere inside opens the menu (horizontal scrollers inside keep their own swipes). */
+export function SwipeMenu({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dx > 18 && Math.abs(g.dy) < g.dx * 0.5,
+    onPanResponderRelease: (_, g) => { if (g.dx > 60 || g.vx > 0.5) openMenu(); },
+    onPanResponderTerminationRequest: () => true,
+  }), []);
+  return <View style={[{ flex: 1 }, style]} {...pan.panHandlers}>{children}</View>;
+}
 
 export function Screen({ children, refreshing, onRefresh }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   const c = useColors();
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.bg }}>
+      <SwipeMenu>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60, width: '100%', maxWidth: 1100, alignSelf: 'center', gap: 18 }}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
         keyboardShouldPersistTaps="handled">
         <Header />
         {children}
       </ScrollView>
+      </SwipeMenu>
     </SafeAreaView>
   );
 }
@@ -25,6 +37,8 @@ export function Header({ compact }: { compact?: boolean } = {}) {
   const c = useColors();
   const { session, error, markSeen } = useStore();
   const [open, setOpen] = useState(false);
+  const focused = useIsFocused();
+  useEffect(() => (focused ? onOpenMenu(() => setOpen(true)) : undefined), [focused]);
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, Share, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { Screen } from '../../components/screen';
 import { Body, Button, Card, Serif, Title } from '../../components/ui';
 import { addFriend, removeFriend, searchGolfers } from '../../lib/social';
@@ -8,8 +8,8 @@ import { useStore } from '../../lib/store';
 import { useColors } from '../../lib/theme';
 import { f1, nameOf, type Profile } from '../../lib/types';
 import { Avatar } from '../../components/avatar';
+import { InviteCard } from '../../components/invite';
 
-const SITE = 'https://pinned-opal-three.vercel.app';
 
 export default function Friends() {
   const c = useColors();
@@ -37,18 +37,6 @@ export default function Friends() {
     setMsg('');
     try { await fn(); await reloadSocial(); if (done) setMsg(done); }
     catch (e: any) { setMsg(e?.message?.includes('add_friend') || e?.code === 'PGRST202' ? "Friends aren't switched on yet. Try again soon." : e?.message ?? 'Something went wrong.'); }
-  };
-  const invite = async () => {
-    const base = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : SITE;
-    const url = `${base}/golfer/${profile?.username ?? ''}`;
-    const message = `I'm ranking the golf courses I've played on pinned. Join me and add me as a friend: ${url}`;
-    try {
-      if (Platform.OS === 'web') {
-        const nav: any = typeof navigator !== 'undefined' ? navigator : null;
-        if (nav?.share) await nav.share({ title: 'pinned', text: message, url });
-        else { await nav?.clipboard?.writeText(message); setMsg('Invite link copied. Paste it into a message to a friend.'); }
-      } else await Share.share({ message });
-    } catch { /* closed the share sheet */ }
   };
 
   const Person = ({ p, children }: { p: Profile; children?: React.ReactNode }) => (
@@ -79,11 +67,8 @@ export default function Friends() {
           </Person>;
         }) : <Body muted size={14}>No golfers match "{q.trim()}". Invite them below.</Body>)}
         {msg ? <Body muted size={14}>{msg}</Body> : null}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
-          <Body muted size={14} style={{ flex: 1, minWidth: 200 }}>Not on pinned yet? Send them a link to your profile.</Body>
-          <Button kind="ghost" title="Invite a friend" onPress={invite} />
-        </View>
       </Card>
+      <InviteCard profile={profile} />
 
       {social.incoming.length ? <Card style={{ gap: 2 }}>
         <Serif size={21}>Friend requests</Serif>

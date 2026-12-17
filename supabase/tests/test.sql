@@ -77,17 +77,17 @@ do $$ begin assert (select count(*) from photos)=2, 'friend sees friends photo';
 commit;
 
 -- Anonymous visitor: nothing qualifies at the default threshold (10 golfers)
-begin; set local role anon;
+begin; set local role authenticated;
 do $$ begin
   assert (select count(*) from world_rankings)=0, 'nothing qualifies yet';
   assert (select golfers from ranking_progress)=2, 'progress counts golfers';
   assert (select pins from ranking_progress)=4, 'progress counts pins';
-  begin perform pin_course('ganton','loved',0); raise exception 'anon pinned'; exception when insufficient_privilege then null; end;
+  begin perform pin_course('ganton','loved',0); raise exception 'anon pinned'; exception when insufficient_privilege or sqlstate '28000' then null; end;
 end $$;
 commit;
 -- Lower the threshold to 1 golfer (as the owner would in the table editor) and check the IMDb formula
 update ranking_config set min_golfers = 1;
-begin; set local role anon;
+begin; set local role authenticated;
 do $$ declare c numeric; r numeric; begin
   select avg(score) into c from pin_scores;
   select avg(score) into r from pin_scores where course_id='pine-valley';
@@ -175,7 +175,7 @@ select pin_course('pine-valley','loved',0);
 do $$ begin assert (select green_fee from pins where user_id=auth.uid() and course_id='pine-valley')=80, 'fee kept on re-pin'; end $$;
 commit;
 update ranking_config set gems_min_golfers = 1;
-begin; set local role anon;
+begin; set local role authenticated;
 do $$ begin
   assert (select count(*) from hidden_gems) >= 3, 'gems listed';
   assert (select median_fee from hidden_gems where course_id='pine-valley')=80, 'median fee';
@@ -340,6 +340,36 @@ update profiles set avatar_path = '11111111-1111-1111-1111-111111111111/a1.jpg' 
 do $$ begin
   begin insert into storage.objects(bucket_id, name) values ('avatars', '22222222-2222-2222-2222-222222222222/x.jpg'); raise exception 'wrote in another folder'; exception when insufficient_privilege then null; end;
   begin update profiles set avatar_path = '22222222-2222-2222-2222-222222222222/x.jpg' where id = auth.uid(); raise exception 'pointed at another folder'; exception when check_violation then null; end;
+end $$;
+commit;
+-- Rounds, tags, recommendations, settings, rankings for signed-in only
+begin; set local role anon; select set_config('request.jwt.claim.sub','',true);
+do $$ begin
+  assert (select count(*) from pins) = 0, 'anon cannot read pins';
+  begin perform 1 from world_rankings; raise exception 'anon read world'; exception when insufficient_privilege then null; end;
+  assert (select value from app_settings where key='wrapped_from') = '12-14', 'settings readable';
+end $$;
+commit;
+delete from friendships where '11111111-1111-1111-1111-111111111111' in (requester, addressee) and '33333333-3333-3333-3333-333333333333' in (requester, addressee);
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+insert into rounds(course_id, played_on) values ('ganton', '2025-05-01'), ('ganton', '2025-08-01');
+do $$ begin
+  assert (select count(*) from rounds where user_id = auth.uid() and course_id='ganton') = 2, 'two rounds';
+  begin insert into rounds(user_id, course_id, played_on) values ('22222222-2222-2222-2222-222222222222','ganton','2025-01-01'); raise exception 'round for someone else'; exception when insufficient_privilege then null; end;
+  begin insert into pin_tags(tagged, course_id) values ('33333333-3333-3333-3333-333333333333','ganton'); raise exception 'tagged a non-friend'; exception when insufficient_privilege then null; end;
+  perform count(*) from recommendations(10);
+end $$;
+commit;
+insert into friendships(requester, addressee, status) values ('11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333','accepted') on conflict do nothing;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+insert into pin_tags(tagged, course_id, played_on) values ('33333333-3333-3333-3333-333333333333','ganton','2025-08-01');
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+do $$ begin
+  assert (select count(*) from pin_tags where status='open') = 1, 'tagged golfer sees tag';
+  update pin_tags set status='done';
+  assert (select status from pin_tags) = 'done', 'answered';
+  begin update pin_tags set course_id='muirfield'; raise exception 'changed course'; exception when insufficient_privilege then null; end;
 end $$;
 commit;
 select 'ALL TESTS PASSED' as result;

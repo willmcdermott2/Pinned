@@ -2,14 +2,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { Screen } from '../../components/screen';
-import { Body, Card, Chip, Pill, Serif, Title } from '../../components/ui';
+import { Body, Button, Card, Chip, Pill, Serif, Title } from '../../components/ui';
 import { useStore } from '../../lib/store';
 import { serif, serifItalic, useColors } from '../../lib/theme';
 import { f1, plural, TYPES, where } from '../../lib/types';
 
 export default function World() {
   const c = useColors();
-  const { world, mine, reload, launched, progress } = useStore();
+  const { world, mine, reload, launched, progress, session } = useStore();
   const [type, setType] = useState('All');
   const [q, setQ] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -18,6 +18,16 @@ export default function World() {
   const shown = q ? rows.filter(r => `${r.name} ${where(r)}`.toLowerCase().includes(q.toLowerCase())) : rows;
 
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
+  if (!session) return (
+    <Screen>
+      <Card style={{ gap: 12, alignItems: 'center', paddingVertical: 32 }}>
+        <Title size={40} style={{ textAlign: 'center' }}>Top 100, decided by golfers</Title>
+        <Body muted style={{ textAlign: 'center', maxWidth: 520 }}>The ranking is for golfers on pinned. Create a free account to see it, and pin the courses you've played to have your say.</Body>
+        <Button title="Create an account" onPress={() => router.push('/auth?mode=signup')} />
+        <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/auth')}>I already have one</Body>
+      </Card>
+    </Screen>
+  );
   if (!launched) {
     const p = progress;
     const bars: [string, number, number][] = p ? [

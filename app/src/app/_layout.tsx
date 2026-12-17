@@ -28,6 +28,7 @@ export default function Root() {
         <Stack.Screen name="group/[id]" options={{ title: '' }} />
         <Stack.Screen name="join/[code]" options={{ title: 'Join a group' }} />
         <Stack.Screen name="wrapped" options={{ presentation: 'modal', title: 'Wrapped' }} />
+        <Stack.Screen name="feed" options={{ title: 'Friends feed', headerBackTitle: 'Back' }} />
       </Stack>
     </StoreProvider> : null}
     {intro ? <Intro fontsReady={loaded} onDone={() => setIntro(false)} /> : null}

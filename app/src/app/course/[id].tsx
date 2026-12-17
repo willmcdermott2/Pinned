@@ -7,9 +7,10 @@ import { Body, Button, Card, Chip, Pill, Serif, Title } from '../../components/u
 import { deletePhoto, listPhotos, type Photo } from '../../lib/photos';
 import { useStore } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
-import { serif, useColors } from '../../lib/theme';
+import { serif, serifItalic, useColors } from '../../lib/theme';
 import { f1, plural, TYPES, where } from '../../lib/types';
 import { tap } from '../../lib/feel';
+import { longDate } from '../../lib/dates';
 
 type Club = { premium: boolean; history: string | null; booking_url: string | null };
 
@@ -48,6 +49,13 @@ export default function CourseScreen() {
   const loadPhotos = useCallback(() => { listPhotos({ courseId: id, limit: 40 }).then(setPhotos).catch(() => setPhotos([])); }, [id]);
   useFocusEffect(useCallback(() => { loadPhotos(); }, [loadPhotos]));
 
+  // Your rounds here.
+  const [rounds, setRounds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!uid) return setRounds([]);
+    supabase.from('rounds').select('played_on').eq('user_id', uid).eq('course_id', id).order('played_on', { ascending: false })
+      .then(({ data }) => setRounds((data ?? []).map(r => r.played_on as string)), () => {});
+  }, [id, uid, mine]);
   // Club extras (history, gallery, booking link) for courses with a club profile.
   const [club, setClub] = useState<Club | null>(null);
   const [clubPhotos, setClubPhotos] = useState<string[]>([]);
@@ -98,17 +106,19 @@ export default function CourseScreen() {
       </View> : null}
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={{ flex: 1, padding: 16 }}><Body style={{ fontFamily: serif, fontSize: 26 }}>{mr ? `#${mr.rank} · ${f1(mr.score)}` : 'Not pinned'}</Body><Body muted size={14}>your list</Body></Card>
-        {launched && <Card style={{ flex: 1, padding: 16 }}><Body style={{ fontFamily: serif, fontSize: 26 }}>{wr ? `#${wi + 1} · ${f1(wr.score)}` : 'Unranked'}</Body><Body muted size={14}>Top 100{wr ? `, ${plural(wr.golfers, 'golfer')}` : ''}</Body></Card>}
+        {launched && uid && <Card style={{ flex: 1, padding: 16 }}><Body style={{ fontFamily: serif, fontSize: 26 }}>{wr ? `#${wi + 1} · ${f1(wr.score)}` : 'Unranked'}</Body><Body muted size={14}>Top 100{wr ? `, ${plural(wr.golfers, 'golfer')}` : ''}</Body></Card>}
       </View>
       {book ? <Button title="Book a tee time" onPress={openBooking} /> : <Body muted size={14}>Visitor booking for {co.name} isn't linked yet.</Body>}
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
         {uid ? <>
-          <Button title={mr ? 'Re-pin or edit review' : 'Pin it'} onPress={() => router.push({ pathname: '/pin', params: { course: id } })} />
+          {mr ? <Button title="Log another round" onPress={() => router.push({ pathname: '/pin', params: { course: id, again: '1' } })} /> : null}
+          <Button kind={mr ? 'ghost' : 'primary'} title={mr ? 'Re-rank or edit review' : 'Pin it'} onPress={() => router.push({ pathname: '/pin', params: { course: id } })} />
           {mr && <Button kind="ghost" title="Remove from my list" onPress={remove} />}
           {!mr && <Button kind="ghost" title={onBucket ? 'On your bucket list ✓' : 'Add to bucket list'} onPress={() => { setBucketErr(''); toggleBucket(id).catch(() => setBucketErr("Bucket lists aren't switched on yet.")); }} />}
         </> : <Button title="Create an account to pin it" onPress={() => router.push('/auth?mode=signup')} />}
       </View>
       {bucketErr ? <Body muted size={14}>{bucketErr}</Body> : null}
+      {rounds.length ? <Body muted size={14}>You've played here {rounds.length === 1 ? 'once' : rounds.length === 2 ? 'twice' : `${rounds.length} times`}: <Body muted size={14} style={{ fontFamily: serifItalic }}>{rounds.slice(0, 4).map(longDate).join(', ')}{rounds.length > 4 ? '…' : ''}</Body></Body> : null}
       {friendPins.length ? <>
         <Serif size={22} style={{ marginTop: 10 }}>Friends who've played it</Serif>
         {friendPins.map(f => {

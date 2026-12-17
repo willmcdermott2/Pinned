@@ -29,6 +29,7 @@ function noticeText(n: Notice, courseName: (id: string) => string) {
   if (n.kind === 'request') return `${who} wants to be friends`;
   if (n.kind === 'accepted') return `${who} accepted your friend request`;
   const quote = n.text ? `: “${n.text.length > 60 ? n.text.slice(0, 57) + '…' : n.text}”` : '';
+  if (n.kind === 'tag') return `${who} tagged you in a round at ${courseName(n.courseId!)}. Tap to rank it`;
   if (n.kind === 'comment') return `${who} commented on your review of ${courseName(n.courseId!)}${quote}`;
   if (n.kind === 'reply') return `${who} replied in a thread on ${courseName(n.courseId!)}${quote}`;
   const feel = n.band === 'loved' ? 'loved' : n.band === 'fine' ? 'thought it was fine at' : "didn't like";
@@ -38,6 +39,11 @@ const ago = (iso: string) => {
   const m = Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 60000));
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
+
+// Lets a swipe anywhere open the menu of the screen in view.
+const openers = new Set<() => void>();
+export const onOpenMenu = (f: () => void) => { openers.add(f); return () => { openers.delete(f); }; };
+export const openMenu = () => openers.forEach(f => f());
 
 export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const c = useColors();
@@ -59,7 +65,8 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
   const fade = x.interpolate({ inputRange: [-W, 0], outputRange: [0, 1] });
 
   const nav: [string, Href, string?][] = session ? [
-    ['My courses', '/'],
+    ['Home', '/'],
+    ['Friends feed', '/feed'],
     ['Top 100', '/world'],
     ['Map', '/map'],
     ['Groups', '/groups'],
@@ -69,7 +76,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
     ['My profile', '/profile'],
     ['Wrapped', '/wrapped'],
     ['Hidden gems', '/gems'],
-  ] : [['My courses', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Gallery', '/photos']];
+  ] : [['Home', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Gallery', '/photos']];
 
   const Row = ({ label, onPress, badge, strong }: { label: string; onPress: () => void; badge?: string; strong?: boolean }) => (
     <Pressable onPress={onPress} accessibilityRole="button"
@@ -109,7 +116,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
             <Serif size={18} style={{ paddingHorizontal: 12, marginBottom: 4 }}>Notifications{unread ? ` · ${unread} new` : ''}</Serif>
             {social.notices.length ? social.notices.slice(0, 15).map((n, i) => (
               <Pressable key={n.key} accessibilityRole="button"
-                onPress={() => go(n.kind === 'comment' || n.kind === 'reply' ? `/course/${n.courseId}?review=${n.reviewUser}` : n.kind === 'pinned' ? `/course/${n.courseId}` : n.kind === 'request' ? '/friends' : `/golfer/${n.who.username}`)}
+                onPress={() => go(n.kind === 'tag' ? `/pin?course=${n.courseId}&tag=${n.tagId}${n.playedOn ? `&date=${n.playedOn}` : ''}` : n.kind === 'comment' || n.kind === 'reply' ? `/course/${n.courseId}?review=${n.reviewUser}` : n.kind === 'pinned' ? `/course/${n.courseId}` : n.kind === 'request' ? '/friends' : `/golfer/${n.who.username}`)}
                 style={({ pressed }) => ({ flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.bg : 'transparent' })}>
                 <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 8, backgroundColor: i < unread ? c.meh : 'transparent' }} />
                 <Body size={14} style={{ flex: 1 }}>{noticeText(n, id => course(id).name)}</Body>

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { FriendsFeed } from '../../components/feed';
 import { TravelStats } from '../../components/travel';
+import { Recommendations, TagPrompts, WrappedPrompt } from '../../components/homecards';
 import { CardFrame, CardRows, ShareSheet } from '../../components/sharecard';
 import { CourseRow } from '../../components/rows';
 import { Screen } from '../../components/screen';
@@ -29,7 +30,7 @@ export default function MyCourses() {
   );
   if (!ready) return <Screen><Card><SkeletonRows n={6} /></Card></Screen>;
   if (!mine.length) return (
-    <Screen refreshing={refreshing} onRefresh={refresh}><Card style={{ alignItems: 'center', gap: 12, paddingVertical: 36 }}>
+    <Screen refreshing={refreshing} onRefresh={refresh}><TagPrompts /><Card style={{ alignItems: 'center', gap: 12, paddingVertical: 36 }}>
       <Title size={30}>Your board is empty</Title>
       <Body muted style={{ textAlign: 'center', maxWidth: 440 }}>Tick the courses you've played, then settle a few quick head-to-heads for each to pin it to its exact place on your list.</Body>
       <Button title="Add the courses you've played" onPress={() => router.push('/onboard')} />
@@ -53,8 +54,11 @@ export default function MyCourses() {
           <Card key={String(l)} style={{ flex: 1, padding: 14 }}><Title size={30}>{n}</Title><Body muted size={13}>{l}</Body></Card>
         ))}
       </View>
+      <WrappedPrompt />
+      <TagPrompts />
       <TravelStats pins={mine} course={course} />
       <FriendsFeed />
+      <Recommendations />
       <ShareSheet open={share} onClose={() => setShare(false)} name="pinned-top-10" text="My top 10 golf courses on pinned">
         {ref => {
           const top = [...mine].sort((a, b) => b.score - a.score).slice(0, 10);

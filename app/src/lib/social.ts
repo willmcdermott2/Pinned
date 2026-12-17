@@ -3,15 +3,16 @@ import { supabase } from './supabase';
 import type { Band, Profile } from './types';
 
 export type Friendship = { requester: string; addressee: string; status: 'pending' | 'accepted'; created_at: string; responded_at?: string | null };
-export type Notice = { key: string; at: string; kind: 'request' | 'accepted' | 'pinned' | 'comment' | 'reply'; who: Profile; courseId?: string; band?: Band; reviewUser?: string; text?: string };
+export type Notice = { key: string; at: string; kind: 'request' | 'accepted' | 'pinned' | 'comment' | 'reply' | 'tag'; tagId?: string; playedOn?: string | null; who: Profile; courseId?: string; band?: Band; reviewUser?: string; text?: string };
 export type Social = {
   friends: Profile[];
   incoming: Profile[];
   outgoing: Profile[];
   notices: Notice[];
+  tags: { id: string; who: Profile; courseId: string; playedOn: string | null; at: string }[];  // rounds friends tagged you in, still to rank
   status: (id: string) => 'friend' | 'incoming' | 'outgoing' | null;
 };
-export const emptySocial: Social = { friends: [], incoming: [], outgoing: [], notices: [], status: () => null };
+export const emptySocial: Social = { friends: [], incoming: [], outgoing: [], notices: [], tags: [], status: () => null };
 
 const PROFILE_COLS = 'id,username,display_name,avatar_path,bio,home_course,handicap,created_at';
 
@@ -23,7 +24,9 @@ export async function loadSocial(uid: string): Promise<Social> {
   // Comments on my reviews and replies to my comments (empty until the comments step is run).
   const cm = await supabase.rpc('my_comment_notices');
   const comments = (cm.error ? [] : cm.data ?? []) as { id: string; review_user: string; course_id: string; user_id: string; body: string; created_at: string; kind: 'comment' | 'reply' }[];
-  const ids = [...new Set([...rows.map(other), ...comments.map(x => x.user_id)])];
+  const tg = await supabase.from('pin_tags').select('id,tagger,course_id,played_on,created_at').eq('tagged', uid).eq('status', 'open').order('created_at', { ascending: false }).limit(20);
+  const tagRows = (tg.error ? [] : tg.data ?? []) as { id: string; tagger: string; course_id: string; played_on: string | null; created_at: string }[];
+  const ids = [...new Set([...rows.map(other), ...comments.map(x => x.user_id), ...tagRows.map(t => t.tagger)])];
   const { data: ps } = ids.length ? await supabase.from('profiles').select(PROFILE_COLS).in('id', ids) : { data: [] };
   const people = new Map(((ps ?? []) as Profile[]).map(p => [p.id, p]));
   const who = (id: string) => people.get(id) ?? { id, username: 'golfer', display_name: null };
@@ -43,6 +46,7 @@ export async function loadSocial(uid: string): Promise<Social> {
     ...((pins ?? []) as { user_id: string; course_id: string; band: Band; updated_at: string }[]).map(p => ({
       key: `p:${p.user_id}:${p.course_id}:${p.updated_at}`, at: p.updated_at, kind: 'pinned' as const, who: who(p.user_id), courseId: p.course_id, band: p.band,
     })),
+    ...tagRows.map(t => ({ key: `t:${t.id}`, at: t.created_at, kind: 'tag' as const, who: who(t.tagger), courseId: t.course_id, tagId: t.id, playedOn: t.played_on })),
     ...comments.map(x => ({ key: `c:${x.id}`, at: x.created_at, kind: x.kind, who: who(x.user_id), courseId: x.course_id, reviewUser: x.review_user, text: x.body })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
 
@@ -57,6 +61,7 @@ export async function loadSocial(uid: string): Promise<Social> {
     incoming: incomingRows.map(f => who(f.requester)),
     outgoing: outgoingRows.map(f => who(f.addressee)),
     notices,
+    tags: tagRows.map(t => ({ id: t.id, who: who(t.tagger), courseId: t.course_id, playedOn: t.played_on, at: t.created_at })),
     status: id => st.get(id) ?? null,
   };
 }

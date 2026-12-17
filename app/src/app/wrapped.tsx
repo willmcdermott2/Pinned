@@ -5,6 +5,7 @@ import { FadeIn } from '../components/fade';
 import { CardFrame, CardRows, ShareSheet } from '../components/sharecard';
 import { Body, Button, Card, Chip, Serif, Title } from '../components/ui';
 import { longDate } from '../lib/dates';
+import { supabase } from '../lib/supabase';
 import { listPhotos } from '../lib/photos';
 import { useStore } from '../lib/store';
 import { serif, serifItalic, useColors } from '../lib/theme';
@@ -18,7 +19,13 @@ export default function Wrapped() {
   const c = useColors();
   const params = useLocalSearchParams<{ year?: string }>();
   const { mine, course, session, profile } = useStore();
-  const years = useMemo(() => [...new Set(mine.map(yearOf).filter(Boolean))].sort((a, b) => b - a), [mine]);
+  // Every round counts (a course played twice in a year is still one course, but two rounds).
+  const [rounds, setRounds] = useState<{ course_id: string; played_on: string }[]>([]);
+  useEffect(() => {
+    if (!session) return;
+    supabase.from('rounds').select('course_id,played_on').eq('user_id', session.user.id).then(({ data, error }) => setRounds(error ? [] : (data ?? []) as any[]), () => {});
+  }, [session, mine]);
+  const years = useMemo(() => [...new Set([...mine.map(yearOf), ...rounds.map(r => Number(r.played_on.slice(0, 4)))].filter(Boolean))].sort((a, b) => b - a), [mine, rounds]);
   const [year, setYear] = useState<number>(Number(params.year) || years[0] || new Date().getFullYear());
   const [photos, setPhotos] = useState(0);
   const [share, setShare] = useState(false);
@@ -29,16 +36,18 @@ export default function Wrapped() {
   }, [session, year]);
 
   const w = useMemo(() => {
-    const ps = mine.filter(p => yearOf(p) === year).sort((a, b) => b.score - a.score);
+    const yr = rounds.filter(r => r.played_on.startsWith(String(year)));
+    const inYear = new Set(yr.map(r => r.course_id));
+    const ps = mine.filter(p => inYear.has(p.course_id) || yearOf(p) === year).sort((a, b) => b.score - a.score);
     const cos = ps.map(p => ({ p, co: course(p.course_id) }));
     const count = (xs: string[]) => { const m = new Map<string, number>(); xs.forEach(x => m.set(x, (m.get(x) ?? 0) + 1)); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
     const types = count(cos.map(x => x.co.type).filter(t => t !== 'Other'));
     const regions = count(cos.map(x => x.co.region || x.co.country || '').filter(Boolean));
-    const months = count(ps.filter(p => p.played_on).map(p => MONTHS[Number(p.played_on!.slice(5, 7)) - 1]));
+    const months = count((yr.length ? yr.map(r => r.played_on) : ps.filter(p => p.played_on).map(p => p.played_on!)).map(d => MONTHS[Number(d.slice(5, 7)) - 1]));
     const north = cos.filter(x => x.co.lat != null).sort((a, b) => b.co.lat! - a.co.lat!)[0];
     const first = ps.filter(p => p.played_on).sort((a, b) => a.played_on!.localeCompare(b.played_on!))[0];
     return { ps, cos, types, regions, months, north, first, best: cos[0], avg: ps.length ? ps.reduce((s, p) => s + Number(p.score), 0) / ps.length : 0 };
-  }, [mine, year, course]);
+  }, [mine, year, course, rounds]);
 
   if (!session) return <View style={{ padding: 24 }}><Body muted>Sign in to see your Wrapped.</Body></View>;
 

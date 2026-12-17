@@ -2,22 +2,27 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { Body, Button, Card, Chip, Field, Pill, Serif, Title } from '../components/ui';
+import { Avatar } from '../components/avatar';
 import { DateField } from '../components/datefield';
+import { todayIso } from '../lib/dates';
 import { FadeIn } from '../components/fade';
 import { success, tap } from '../lib/feel';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
 import { bandColor, serif, serifItalic, useColors } from '../lib/theme';
-import { BANDS, f1, TYPES, where, type Band, type Course } from '../lib/types';
+import { BANDS, f1, nameOf, TYPES, where, type Band, type Course } from '../lib/types';
 
 type Step = 'pick' | 'new' | 'feel' | 'cmp' | 'saving' | 'done';
 
 export default function Pin() {
   const c = useColors();
-  const params = useLocalSearchParams<{ course?: string; queue?: string }>();
+  // again=1: logging another round of a course you've pinned. tag=<id>: ranking a round a friend tagged you in.
+  const params = useLocalSearchParams<{ course?: string; queue?: string; again?: string; tag?: string; date?: string }>();
   const [queue, setQueue] = useState<string[]>(params.queue ? String(params.queue).split(',').filter(Boolean) : []);
   const [myType, setMyType] = useState<string | null>(null);
-  const { courses, course, mine, session, reload, addCourse, bucket, toggleBucket, hero } = useStore();
+  const { courses, course, mine, session, reload, addCourse, bucket, toggleBucket, hero, social } = useStore();
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagFrom] = useState(params.tag ? String(params.tag) : null);
   const uid = session?.user.id;
   const [step, setStep] = useState<Step>(params.course ? 'feel' : 'pick');
   const [q, setQ] = useState('');
@@ -37,7 +42,8 @@ export default function Pin() {
   useEffect(() => {
     if (!co || !uid) return;
     const p = mine.find(r => r.course_id === co.id);
-    setPlayed(p?.played_on ? p.played_on.slice(0, 10) : '');
+    // Another round (or a tagged round): the date of that round. Otherwise the date already on the pin.
+    setPlayed(params.date ? String(params.date).slice(0, 10) : params.again || params.tag ? (p ? todayIso() : '') : p?.played_on ? p.played_on.slice(0, 10) : '');
     supabase.from('reviews').select('body,is_public').eq('user_id', uid).eq('course_id', co.id).maybeSingle()
       .then(({ data }) => { setReview(data?.body ?? ''); setRevPublic(data ? data.is_public : true); });
     setFee('');
@@ -69,6 +75,30 @@ export default function Pin() {
     if (nl >= nh) finish(bandSel, nl);
   }
 
+  // The round itself, friends tagged in it, and the tag that brought you here.
+  async function afterRound() {
+    if (!co || !uid) return;
+    if (played) await supabase.from('rounds').upsert({ user_id: uid, course_id: co.id, played_on: played }, { onConflict: 'user_id,course_id,played_on', ignoreDuplicates: true }).then(() => {}, () => {});
+    if (tags.length) await supabase.from('pin_tags').insert(tags.map(t => ({ tagged: t, course_id: co.id, played_on: played || null }))).then(() => {}, () => {});
+    if (tagFrom) await supabase.from('pin_tags').update({ status: 'done' }).eq('id', tagFrom).then(() => {}, () => {});
+  }
+  // Another round without changing the ranking: log the round, keep the review up to date.
+  async function keepRanking() {
+    if (!co || !uid) return;
+    if (!played) return setErr('Add the day you played.');
+    setStep('saving');
+    try {
+      await afterRound();
+      const existing = mine.find(r => r.course_id === co.id);
+      if (!existing?.played_on || played > existing.played_on) await supabase.from('pins').update({ played_on: played }).eq('user_id', uid).eq('course_id', co.id);
+      const body = review.trim();
+      if (body) await supabase.from('reviews').upsert({ user_id: uid, course_id: co.id, body, is_public: revPublic });
+      await reload();
+      success();
+      setStep('done');
+    } catch (e: any) { setErr(`Could not save: ${e?.message ?? e}`); setStep('feel'); }
+  }
+
   async function finish(b: Band, pos: number) {
     if (!co || !uid) return;
     setStep('saving');
@@ -80,6 +110,7 @@ export default function Pin() {
       }
       const { error } = await supabase.rpc('pin_course', { p_course: co.id, p_band: b, p_position: pos, p_played_on: played || null });
       if (error) throw error;
+      await afterRound();
       const body = review.trim();
       const r = body
         ? await supabase.from('reviews').upsert({ user_id: uid, course_id: co.id, body, is_public: revPublic })
@@ -139,7 +170,10 @@ export default function Pin() {
   if (step === 'feel' && co) return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90} style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-      <Title>How was {co.name}?</Title>
+      {(() => { const has = mine.some(r => r.course_id === co.id); return <>
+        <Title>{has && (params.again || tagFrom) ? `Another round at ${co.name}` : `How was ${co.name}?`}</Title>
+        {has && (params.again || tagFrom) ? <Body muted>Log the round. If you see the course differently now, re-rank it; otherwise keep it where it is.</Body> : null}
+      </>; })()}
       <Body muted>{[where(co), co.type !== 'Other' ? co.type : null].filter(Boolean).join(' · ')}</Body>
       {!co.verified && !co.custom ? <View style={{ gap: 8 }}>
         <Body size={15} style={{ fontWeight: '600' }}>{co.type === 'Other' ? 'What type of course is it?' : 'Course type (fix it if this is wrong)'}</Body>
@@ -147,11 +181,30 @@ export default function Pin() {
           {TYPES.map(t => <Chip key={t} label={t} on={(myType ?? co.type) === t} onPress={() => { tap(); setMyType(myType === t ? null : t); }} />)}
         </View>
       </View> : null}
-      <DateField label="Day you played (optional)" value={played || null} onChange={d => setPlayed(d ?? '')} />
+      <DateField label={params.again || tagFrom ? 'Day you played' : 'Day you played (optional)'} value={played || null} onChange={d => setPlayed(d ?? '')} />
+      {social.friends.length ? <View style={{ gap: 8 }}>
+        <Body size={15} style={{ fontWeight: '600' }}>Played with friends? Tag them and they'll be asked to rank it too</Body>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {social.friends.map(f => {
+            const on = tags.includes(f.id);
+            return (
+              <Pressable key={f.id} onPress={() => { tap(); setTags(t => on ? t.filter(x => x !== f.id) : [...t, f.id]); }} accessibilityRole="button" accessibilityState={{ selected: on }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingLeft: 5, paddingRight: 12, borderRadius: 999, borderWidth: 1, borderColor: on ? c.ink : c.line, backgroundColor: on ? c.ink : 'transparent' }}>
+                <Avatar who={f} size={24} />
+                <Body size={14} style={{ color: on ? c.bg : c.ink }}>{nameOf(f)}</Body>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View> : null}
       <Field label="Green fee you paid, £ (optional)" value={fee} onChangeText={setFee} placeholder="e.g. 85" maxLength={5} keyboardType="number-pad" returnKeyType="done" />
       <Field label="Your review (optional)" value={review} onChangeText={setReview} multiline submitBehavior="blurAndSubmit" returnKeyType="done" maxLength={4000} placeholder="Greens, routing, the hole you'll never forget…" style={{ minHeight: 110, textAlignVertical: 'top' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Switch value={revPublic} onValueChange={setRevPublic} /><Body>Let other golfers read my review</Body></View>
       {err ? <Body style={{ color: c.meh }}>{err}</Body> : null}
+      {(params.again || tagFrom) && mine.some(r => r.course_id === co.id) ? <>
+        <Button title="Keep my ranking" onPress={keepRanking} />
+        <Body muted size={14} style={{ textAlign: 'center' }}>or re-rank it:</Body>
+      </> : null}
       <View style={{ gap: 10 }}>
         {BANDS.map(b => (
           <Pressable key={b.k} onPress={() => choose(b.k)} accessibilityRole="button"
@@ -198,18 +251,18 @@ export default function Pin() {
   return (
     <ScrollView contentContainerStyle={[wrap, { alignItems: 'center' }]}>
       <FadeIn style={{ width: '100%' }}><Card style={{ alignItems: 'center', gap: 6, width: '100%' }}>
-        <Body muted>{co?.name} is pinned at</Body>
+        <Body muted>{co?.name} is pinned at</Body>{/* also shown after keeping the ranking */}
         <Body style={{ fontFamily: serif, fontSize: 64, lineHeight: 70 }}>#{r?.rank ?? '?'}</Body>
         <Body>on your list, scoring <Body style={{ fontWeight: '700' }}>{r ? f1(r.score) : '?'}</Body> out of 10.</Body>
       </Card></FadeIn>
       {queue.length ? <>
         <Button title={`Next: ${course(queue[0]).name}`} onPress={() => {
           const [next, ...rest] = queue;
-          setQueue(rest); setCo(course(next)); setReview(''); setPlayed(''); setFee(''); setMyType(null); setErr(''); setStep('feel');
+          setQueue(rest); setCo(course(next)); setReview(''); setPlayed(''); setFee(''); setMyType(null); setErr(''); setTags([]); setStep('feel');
         }} />
         <Body muted size={14}>{queue.length} more to rank · <Body muted size={14} style={{ textDecorationLine: 'underline' }} onPress={() => router.back()}>finish later</Body></Body>
       </> : <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setFee(''); setMyType(null); setStep('pick'); }} />
+        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setFee(''); setMyType(null); setTags([]); setStep('pick'); }} />
         <Button kind="ghost" title="Done" onPress={() => router.back()} />
       </View>}
     </ScrollView>

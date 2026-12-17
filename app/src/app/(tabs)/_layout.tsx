@@ -3,8 +3,9 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { useStore } from '../../lib/store';
 import { useColors } from '../../lib/theme';
 
-const Icon = ({ d, color }: { d: 'list' | 'globe' | 'photo' | 'people' | 'map' | 'gem' | 'flag'; color: string }) => (
+const Icon = ({ d, color }: { d: 'list' | 'home' | 'globe' | 'photo' | 'people' | 'map' | 'gem' | 'flag'; color: string }) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    {d === 'home' && <><Path d="M3.5 11 12 4l8.5 7" /><Path d="M6 9.5V20h12V9.5" /><Path d="M10 20v-5.5h4V20" /></>}
     {d === 'list' && <><Path d="M4 6h10M4 12h14M4 18h8" /><Circle cx={19} cy={6} r={2.5} /></>}
     {d === 'globe' && <><Circle cx={12} cy={12} r={9} /><Path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" /></>}
     {d === 'people' && <><Circle cx={9} cy={8} r={3.5} /><Path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><Circle cx={17} cy={9} r={2.8} /><Path d="M16 14.6c2.6.2 4.6 1.9 5.3 5" /></>}
@@ -20,7 +21,7 @@ export default function TabsLayout() {
   const { social } = useStore();
   return (
     <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: c.ink, tabBarInactiveTintColor: c.mut, tabBarStyle: { backgroundColor: c.bg, borderTopColor: c.line }, sceneStyle: { backgroundColor: c.bg } }}>
-      <Tabs.Screen name="index" options={{ title: 'My courses', tabBarIcon: ({ color }) => <Icon d="list" color={String(color)} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color }) => <Icon d="home" color={String(color)} /> }} />
       <Tabs.Screen name="world" options={{ title: 'Top 100', tabBarIcon: ({ color }) => <Icon d="globe" color={String(color)} /> }} />
       <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: ({ color }) => <Icon d="map" color={String(color)} /> }} />
       <Tabs.Screen name="groups" options={{ title: 'Groups', tabBarIcon: ({ color }) => <Icon d="flag" color={String(color)} /> }} />
