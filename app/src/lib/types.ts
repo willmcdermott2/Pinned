@@ -1,0 +1,15 @@
+export const TYPES = ['Links', 'Parkland', 'Heathland', 'Sandbelt', 'Sand hills', 'Clifftop', 'Desert', 'Mountain'] as const;
+export type Band = 'loved' | 'fine' | 'disliked';
+export const BANDS: { k: Band; label: string }[] = [
+  { k: 'loved', label: 'Loved it' },
+  { k: 'fine', label: 'It was fine' },
+  { k: 'disliked', label: "Didn't like it" },
+];
+export type Course = { id: string; name: string; place: string | null; country: string | null; type: string; booking_url: string | null };
+export type PinScore = { user_id: string; course_id: string; band: Band; position: number; played_on: string | null; score: number; rank: number };
+export type WorldRow = { course_id: string; name: string; place: string | null; country: string | null; type: string; score: number; golfers: number; world_rank: number };
+export type Profile = { id: string; username: string; display_name: string | null };
+export const where = (c: { place: string | null; country: string | null }) => [c.place, c.country].filter(Boolean).join(', ');
+export const f1 = (x: number) => (Math.round(Number(x) * 10) / 10).toFixed(1);
+export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+export type Progress = { golfers: number; pins: number; qualifying_courses: number; min_golfers: number; launch_courses: number };
