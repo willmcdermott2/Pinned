@@ -160,4 +160,26 @@ commit;
 begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
 do $$ begin assert (select count(*) from bucket_list)=0, 'stranger cannot see bucket list'; end $$;
 commit;
+
+-- UK courses and map positions
+do $$ begin
+  assert (select count(*) from courses where lat is not null) >= 3100, 'uk courses with positions';
+  assert (select lat from courses where id='ganton') between 54 and 55, 'seed course got its position';
+  assert not exists (select 1 from courses where name ilike '%pitch and putt%'), 'no pitch and putt';
+end $$;
+
+-- Green fee survives a re-pin; hidden gems use the lower bar
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+update pins set green_fee = 80 where user_id = auth.uid() and course_id = 'pine-valley';
+select pin_course('pine-valley','loved',0);
+do $$ begin assert (select green_fee from pins where user_id=auth.uid() and course_id='pine-valley')=80, 'fee kept on re-pin'; end $$;
+commit;
+update ranking_config set gems_min_golfers = 1;
+begin; set local role anon;
+do $$ begin
+  assert (select count(*) from hidden_gems) >= 3, 'gems listed';
+  assert (select median_fee from hidden_gems where course_id='pine-valley')=80, 'median fee';
+  assert (select hidden from hidden_gems where course_id='pine-valley'), 'few golfers = hidden';
+end $$;
+commit;
 select 'ALL TESTS PASSED' as result;

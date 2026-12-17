@@ -47,9 +47,9 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
     ['Add a photo', '/add-photo'],
     ['Friends', '/friends', social.incoming.length ? String(social.incoming.length) : undefined],
     ['My profile', '/profile'],
-    ['My courses', '/'],
-    ['Top 100', '/world'],
-  ] : [['Sign in', '/auth'], ['Create an account', '/auth?mode=signup'], ['Top 100', '/world'], ['Photos', '/photos']];
+    ['Photos', '/photos'],
+    ['Map', '/map'],
+  ] : [['Sign in', '/auth'], ['Create an account', '/auth?mode=signup'], ['Map', '/map'], ['Photos', '/photos']];
 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={close}>

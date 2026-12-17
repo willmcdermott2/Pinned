@@ -11,4 +11,5 @@ trap "su postgres -c '$BIN/pg_ctl -D $D/data stop -m fast' >/dev/null" EXIT
 $P -f "$HERE/supabase_stub.sql"
 for f in "$ROOT"/supabase/migrations/*.sql; do $P -f "$f"; done
 $P -f "$ROOT/supabase/seed.sql"
+for f in "$ROOT"/supabase/seed_uk_courses.sql "$ROOT"/supabase/seed_uk_courses_part1.sql "$ROOT"/supabase/seed_uk_courses_part2.sql; do $P -f "$f"; done
 $P -f "$HERE/test.sql"

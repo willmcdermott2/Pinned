@@ -15,7 +15,7 @@ export function CourseRow({ pos, co, note, right }: { pos?: number | string; co:
       <View style={{ flex: 1, gap: 3 }}>
         <Serif numberOfLines={2}>{co.name}</Serif>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Pill label={co.type} /><Body muted size={14}>{[where(co), note].filter(Boolean).join(' · ')}</Body>
+          {co.type !== 'Other' && <Pill label={co.type} />}<Body muted size={14}>{[where(co), note].filter(Boolean).join(' · ')}</Body>
         </View>
       </View>
       {right}

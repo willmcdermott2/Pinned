@@ -24,6 +24,25 @@ type Store = {
   unread: number;
   markSeen: () => void;
 };
+// The API returns at most 1000 rows a request, so courses come in pages.
+const BASE = 'id,name,place,country,type,booking_url';
+async function loadCourses(): Promise<{ data: Course[] | null; error: any }> {
+  const page = (cols: string, i: number) => supabase.from('courses').select(cols).order('id').range(i * 1000, i * 1000 + 999);
+  let cols = `${BASE},lat,lon,holes,website`;
+  const first = await page(cols, 0);
+  if (first.error) { cols = BASE; } // before the map update, those columns don't exist yet
+  const pages = first.error ? [await page(cols, 0)] : [first];
+  for (let i = 1; pages[pages.length - 1].data?.length === 1000 && i < 20; i += 4) {
+    const more = await Promise.all([i, i + 1, i + 2, i + 3].map(n => page(cols, n)));
+    pages.push(...more);
+    if (more.some(m => (m.data?.length ?? 0) < 1000)) break;
+  }
+  const err = pages.find(p => p.error)?.error;
+  if (err) return { data: null, error: err };
+  const all = pages.flatMap(p => (p.data ?? []) as unknown as Course[]);
+  return { data: all.sort((a, b) => a.name.localeCompare(b.name)), error: null };
+}
+
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
 
@@ -77,7 +96,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     try {
       const [c, w, m, p, g] = await Promise.all([
-        supabase.from('courses').select('id,name,place,country,type,booking_url').order('name').limit(5000),
+        loadCourses(),
         supabase.from('world_rankings').select('*').order('world_rank').limit(2000),
         uid ? supabase.from('pin_scores').select('*').eq('user_id', uid).order('rank') : Promise.resolve({ data: [], error: null }),
         uid ? supabase.from('profiles').select('*').eq('id', uid).maybeSingle() : Promise.resolve({ data: null, error: null }),

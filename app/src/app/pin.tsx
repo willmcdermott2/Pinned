@@ -20,6 +20,7 @@ export default function Pin() {
   const [played, setPlayed] = useState('');
   const [review, setReview] = useState('');
   const [revPublic, setRevPublic] = useState(true);
+  const [fee, setFee] = useState('');
   const [cand, setCand] = useState<string[]>([]);
   const [lo, setLo] = useState(0);
   const [hi, setHi] = useState(0);
@@ -34,6 +35,9 @@ export default function Pin() {
     setPlayed(p?.played_on ? p.played_on.slice(0, 7) : '');
     supabase.from('reviews').select('body,is_public').eq('user_id', uid).eq('course_id', co.id).maybeSingle()
       .then(({ data }) => { setReview(data?.body ?? ''); setRevPublic(data ? data.is_public : true); });
+    setFee('');
+    supabase.from('pins').select('green_fee').eq('user_id', uid).eq('course_id', co.id).maybeSingle()
+      .then(({ data }) => setFee(data?.green_fee != null ? String(data.green_fee) : ''), () => {});
   }, [co?.id, uid]);
 
   const results = useMemo(() => {
@@ -44,6 +48,7 @@ export default function Pin() {
 
   function choose(b: Band) {
     if (played && !/^\d{4}-\d{2}$/.test(played)) return setErr('Write the month you played as YYYY-MM, for example 2025-06.');
+    if (fee.trim() && !/^\d{1,4}$/.test(fee.trim().replace(/^£/, ''))) return setErr('Write the green fee as a whole number of pounds, for example 85.');
     setErr('');
     const list = mine.filter(r => r.band === b && r.course_id !== co!.id).sort((x, y) => x.position - y.position).map(r => r.course_id);
     setCand(list); setLo(0); setHi(list.length); setHist([]);
@@ -75,6 +80,8 @@ export default function Pin() {
         ? await supabase.from('reviews').upsert({ user_id: uid, course_id: co.id, body, is_public: revPublic })
         : await supabase.from('reviews').delete().eq('user_id', uid).eq('course_id', co.id);
       if (r.error) throw r.error;
+      const f = fee.trim().replace(/^£/, '');
+      await supabase.from('pins').update({ green_fee: f ? Number(f) : null }).eq('user_id', uid).eq('course_id', co.id);
       if (bucket.includes(co.id)) await toggleBucket(co.id).catch(() => {});
       await reload();
       setStep('done');
@@ -127,6 +134,7 @@ export default function Pin() {
       <Title>How was {co.name}?</Title>
       <Body muted>{where(co)} · {co.type}</Body>
       <Field label="Month played (optional)" value={played} onChangeText={setPlayed} placeholder="YYYY-MM" maxLength={7} keyboardType="numbers-and-punctuation" />
+      <Field label="Green fee you paid, £ (optional)" value={fee} onChangeText={setFee} placeholder="e.g. 85" maxLength={5} keyboardType="number-pad" />
       <Field label="Your review (optional)" value={review} onChangeText={setReview} multiline maxLength={4000} placeholder="Greens, routing, the hole you'll never forget…" style={{ minHeight: 110, textAlignVertical: 'top' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Switch value={revPublic} onValueChange={setRevPublic} /><Body>Let other golfers read my review</Body></View>
       {err ? <Body style={{ color: c.meh }}>{err}</Body> : null}

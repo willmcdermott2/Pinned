@@ -56,3 +56,9 @@ The tests cover sign-up and usernames, pin ordering and scores, re-pinning and u
 2. Apply the two migration files in order, then `seed.sql`. Use the SQL editor, or `supabase db push` with the CLI.
 3. Under Authentication → Providers, turn on email. Turn on Apple and Google too if you want them. Apple needs an Apple Developer account.
 4. The app needs only the **Project URL** and the **anon / publishable key**. Never put the service role key in an app.
+
+## Data credits
+
+UK and Ireland course locations: © OpenStreetMap contributors, available under the
+Open Database License (ODbL), via github.com/sbeppuz/golf-course-directory
+(`tools/build_uk_courses.py` builds the SQL). The map outline is Natural Earth (public domain).

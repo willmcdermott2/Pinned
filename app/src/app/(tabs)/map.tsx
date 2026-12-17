@@ -1,0 +1,175 @@
+import { router } from 'expo-router';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Platform, Pressable, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, G, Path } from 'react-native-svg';
+import { Header } from '../../components/screen';
+import { Body, Button, Chip, Pill, Serif } from '../../components/ui';
+import { useStore } from '../../lib/store';
+import { bandColor, serif, useColors, type Colors } from '../../lib/theme';
+import { f1, plural, where, type Course, type PinScore } from '../../lib/types';
+import { COAST, MAP_H, MAP_W, project } from '../../lib/ukmap';
+
+type Dot = { co: Course; x: number; y: number };
+type Filter = 'all' | 'played' | 'bucket';
+const MAX_ZOOM = 40;
+
+// The dots, drawn once per zoom step so panning only moves the view box.
+const Dots = memo(function Dots({ dots, r, c, mine, bucket, sel }: { dots: Dot[]; r: number; c: Colors; mine: Map<string, PinScore>; bucket: Set<string>; sel: string | null }) {
+  const plain: Dot[] = [], marked: Dot[] = [];
+  for (const d of dots) (mine.has(d.co.id) || bucket.has(d.co.id) ? marked : plain).push(d);
+  return (
+    <G>
+      {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r} fill={c.mut} fillOpacity={0.45} />)}
+      {marked.map(d => {
+        const p = mine.get(d.co.id);
+        return <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={p ? bandColor(c, p.band) : c.card} stroke={p ? c.card : c.gold} strokeWidth={r * 0.8} />;
+      })}
+      {sel ? (() => { const d = dots.find(x => x.co.id === sel); return d ? <Circle cx={d.x} cy={d.y} r={r * 3.4} fill="none" stroke={c.ink} strokeWidth={r * 0.7} /> : null; })() : null}
+    </G>
+  );
+});
+
+export default function MapScreen() {
+  const c = useColors();
+  const { courses, mine, bucket, course, session, toggleBucket } = useStore();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [q, setQ] = useState('');
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [view, setView] = useState({ cx: MAP_W / 2, cy: MAP_H / 2, z: 1 });
+  const [dotZoom, setDotZoom] = useState(1);
+  const [sel, setSel] = useState<string | null>(null);
+  const box = useRef<any>(null);
+
+  const mineMap = useMemo(() => new Map(mine.map(r => [r.course_id, r])), [mine]);
+  const bucketSet = useMemo(() => new Set(bucket), [bucket]);
+  const all = useMemo(() => [...courses.values()].filter(x => x.lat != null && x.lon != null).map(co => ({ co, ...project(co.lon!, co.lat!) })), [courses]);
+  const dots = useMemo(() => filter === 'played' ? all.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? all.filter(d => bucketSet.has(d.co.id)) : all, [all, filter, mineMap, bucketSet]);
+
+  // map units per screen pixel at zoom 1: the whole map fits the box
+  const fit = size.w && size.h ? Math.max(MAP_W / size.w, MAP_H / size.h) : 1;
+  const upp = fit / view.z;
+  const vw = size.w * upp, vh = size.h * upp;
+  const vb = `${view.cx - vw / 2} ${view.cy - vh / 2} ${vw} ${vh}`;
+  const viewRef = useRef(view); viewRef.current = view;
+  const uppRef = useRef(upp); uppRef.current = upp;
+  const dotsRef = useRef(dots); dotsRef.current = dots;
+
+  const zoomTo = (z: number, cx?: number, cy?: number) => {
+    const nz = Math.min(MAX_ZOOM, Math.max(1, z));
+    setView(v => ({ cx: cx ?? v.cx, cy: cy ?? v.cy, z: nz }));
+    setDotZoom(nz);
+  };
+  const pick = (px: number, py: number) => {
+    const v = viewRef.current, u = uppRef.current;
+    const mx = v.cx + (px - size.w / 2) * u, my = v.cy + (py - size.h / 2) * u;
+    let best: Dot | null = null, bd = (18 * u) ** 2;
+    for (const d of dotsRef.current) { const dd = (d.x - mx) ** 2 + (d.y - my) ** 2; if (dd < bd) { bd = dd; best = d; } }
+    setSel(best ? best.co.id : null);
+  };
+
+  const g = useRef({ x: 0, y: 0, dist: 0, z: 1, cx: 0, cy: 0, moved: false, pinch: false });
+  const sizeRef = useRef(size); sizeRef.current = size;
+  const dist = (e: GestureResponderEvent) => { const t = e.nativeEvent.touches; return t.length >= 2 ? Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY) : 0; };
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: e => { const v = viewRef.current; g.current = { x: 0, y: 0, dist: dist(e), z: v.z, cx: v.cx, cy: v.cy, moved: false, pinch: false }; },
+    onPanResponderMove: (e, s) => {
+      const st = g.current, u = uppRef.current;
+      const d = dist(e);
+      if (d && !st.dist) { st.dist = d; st.z = viewRef.current.z; }
+      if (d && st.dist) { st.pinch = true; st.moved = true; const nz = Math.min(MAX_ZOOM, Math.max(1, st.z * d / st.dist)); setView(v => ({ ...v, z: nz })); return; }
+      if (Math.abs(s.dx) + Math.abs(s.dy) > 6) st.moved = true;
+      const uu = st.pinch ? u : (sizeRef.current.w ? Math.max(MAP_W / sizeRef.current.w, MAP_H / sizeRef.current.h) / st.z : u);
+      setView(v => ({ ...v, cx: Math.min(MAP_W, Math.max(0, st.cx - s.dx * uu)), cy: Math.min(MAP_H, Math.max(0, st.cy - s.dy * uu)) }));
+    },
+    onPanResponderRelease: e => {
+      if (!g.current.moved) pick(e.nativeEvent.locationX, e.nativeEvent.locationY);
+      setDotZoom(viewRef.current.z);
+    },
+  }), [size.w, size.h]);
+
+  // mouse wheel zoom on the web
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = box.current as unknown as HTMLElement | null;
+    if (!el?.addEventListener) return;
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomTo(viewRef.current.z * (e.deltaY < 0 ? 1.25 : 0.8)); };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [size.w]);
+
+  const matches = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    return ql.length < 2 ? [] : all.filter(d => `${d.co.name} ${where(d.co)}`.toLowerCase().includes(ql)).slice(0, 6);
+  }, [q, all]);
+  const goTo = (d: Dot) => { setQ(''); setSel(d.co.id); zoomTo(12, d.x, d.y); };
+
+  const s = sel ? course(sel) : null;
+  const sp = s ? mineMap.get(s.id) : undefined;
+  const r = 2.6 * fit / dotZoom;
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 12, width: '100%', maxWidth: 1100, alignSelf: 'center', zIndex: 10 }}>
+        <Header compact />
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Chip label={`All ${all.length.toLocaleString()}`} on={filter === 'all'} onPress={() => setFilter('all')} />
+          <Chip label={`Played ${mine.filter(m => course(m.course_id).lat != null).length}`} on={filter === 'played'} onPress={() => setFilter('played')} />
+          <Chip label={`Bucket list ${bucket.length}`} on={filter === 'bucket'} onPress={() => setFilter('bucket')} />
+        </View>
+        <View style={{ zIndex: 5 }}>
+          <TextInput value={q} onChangeText={setQ} placeholder="Find a course on the map" placeholderTextColor={c.mut} accessibilityLabel="Find a course on the map"
+            style={{ minHeight: 46, borderWidth: 1, borderColor: c.line, borderRadius: 999, paddingHorizontal: 18, fontSize: 16, color: c.ink, backgroundColor: c.card }} />
+          {matches.length ? <View style={{ position: 'absolute', top: 50, left: 0, right: 0, backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>
+            {matches.map(d => (
+              <Pressable key={d.co.id} onPress={() => goTo(d)} accessibilityRole="button" style={({ pressed }) => ({ padding: 12, borderTopWidth: 1, borderTopColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+                <Serif size={17}>{d.co.name}</Serif><Body muted size={13}>{where(d.co)}</Body>
+              </Pressable>
+            ))}
+          </View> : null}
+        </View>
+      </View>
+      <View style={{ flex: 1, margin: 12, marginTop: 12, borderRadius: 22, overflow: 'hidden', backgroundColor: c.card, width: '100%', maxWidth: 1100, alignSelf: 'center' }}>
+        <View ref={box} style={{ flex: 1 }} onLayout={e => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...pan.panHandlers}
+          accessibilityLabel={`Map of ${plural(dots.length, 'golf course')} in the UK and Ireland`}>
+          {size.w > 0 && (
+            <Svg width={size.w} height={size.h} viewBox={vb} pointerEvents="none">
+              <Path d={COAST} fill={c.soft} stroke={c.line} strokeWidth={1.2 * upp} />
+              <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} sel={sel} />
+            </Svg>
+          )}
+        </View>
+        <View style={{ position: 'absolute', right: 12, top: 12, gap: 8 }}>
+          {[['+', 1.6], ['−', 1 / 1.6]].map(([l, f]) => (
+            <Pressable key={String(l)} onPress={() => zoomTo(view.z * Number(f))} accessibilityRole="button" accessibilityLabel={l === '+' ? 'Zoom in' : 'Zoom out'}
+              style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, backgroundColor: c.bg, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ fontSize: 22, color: c.ink, lineHeight: 24 }}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text pointerEvents="none" style={{ position: 'absolute', left: 12, top: 10, fontSize: 11, color: c.mut }}>Courses © OpenStreetMap contributors</Text>
+        {s ? (
+          <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: c.bg, borderRadius: 18, padding: 16, gap: 8, borderWidth: 1, borderColor: c.line }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Serif size={20} numberOfLines={2}>{s.name}</Serif>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {s.type !== 'Other' && <Pill label={s.type} />}
+                  <Body muted size={14}>{[where(s), s.holes ? `${s.holes} holes` : null].filter(Boolean).join(' · ')}</Body>
+                </View>
+              </View>
+              {sp ? <View style={{ alignItems: 'flex-end' }}><Body style={{ fontFamily: serif, fontSize: 24 }}>{f1(sp.score)}</Body><Body muted size={12}>your #{sp.rank}</Body></View> : null}
+              <Pressable onPress={() => setSel(null)} accessibilityLabel="Close" hitSlop={10}><Text style={{ fontSize: 20, color: c.mut }}>×</Text></Pressable>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Button title="View course" onPress={() => router.push(`/course/${s.id}`)} style={{ paddingVertical: 10, minHeight: 0 }} />
+              {session && !sp ? <Button kind="ghost" title={bucketSet.has(s.id) ? 'On bucket list ✓' : 'Add to bucket list'} onPress={() => toggleBucket(s.id).catch(() => {})} style={{ paddingVertical: 10, minHeight: 0 }} /> : null}
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </SafeAreaView>
+  );
+}

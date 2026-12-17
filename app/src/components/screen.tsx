@@ -21,7 +21,7 @@ export function Screen({ children, refreshing, onRefresh }: { children: ReactNod
   );
 }
 
-function Header() {
+export function Header({ compact }: { compact?: boolean } = {}) {
   const c = useColors();
   const { session, error, markSeen } = useStore();
   const [open, setOpen] = useState(false);
@@ -38,7 +38,7 @@ function Header() {
         )}
         <Button title="Pin a course" onPress={() => router.push(session ? '/pin' : '/auth')} />
       </View>
-      <Body muted>Pin the courses you've played. The world list is decided by golfers, not panels.</Body>
+      {compact ? null : <Body muted>Pin the courses you've played. The world list is decided by golfers, not panels.</Body>}
       {error ? <Body muted style={{ backgroundColor: c.card, padding: 12, borderRadius: 14 }}>Couldn't reach pinned: {error}</Body> : null}
     </View>
   );
