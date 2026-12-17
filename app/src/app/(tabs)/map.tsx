@@ -248,7 +248,7 @@ export default function MapScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <SwipeMenu style={{ flexGrow: 0, flexShrink: 0, flexBasis: 'auto', zIndex: 10 }}>
+      <SwipeMenu style={{ zIndex: 10 }}>
       <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 12, width: '100%', maxWidth: 1100, alignSelf: 'center', zIndex: 10 }}>
         <Header compact />
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

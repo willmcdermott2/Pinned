@@ -14,7 +14,7 @@ export function SwipeMenu({ children, style }: { children: ReactNode; style?: Vi
     onPanResponderRelease: (_, g) => { if (g.dx > 60 || g.vx > 0.5) openMenu(); },
     onPanResponderTerminationRequest: () => true,
   }), []);
-  return <View style={[{ flex: 1 }, style]} {...pan.panHandlers}>{children}</View>;
+  return <View style={style ?? { flex: 1 }} {...pan.panHandlers}>{children}</View>;
 }
 
 export function Screen({ children, refreshing, onRefresh, scrollRef }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void; scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null> }) {
