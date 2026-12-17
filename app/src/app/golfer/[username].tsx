@@ -61,7 +61,7 @@ export default function Golfer() {
       <Stack.Screen options={{ title: '' }} />
       <View style={{ gap: 4 }}>
         <Title size={38}>{nameOf(p)}</Title>
-        <Body muted>{[p.display_name ? `@${p.username}` : null, p.handicap != null ? `Handicap ${f1(p.handicap)}` : null, home ? `Home club ${home.name}` : null].filter(Boolean).join(' · ')}</Body>
+        <Body muted>{[p.display_name ? `@${p.username}` : null, home ? `Home club ${home.name}` : null].filter(Boolean).join(' · ')}</Body>
         {p.bio ? <Body style={{ marginTop: 6 }}>{p.bio}</Body> : null}
       </View>
       {me ? <Button kind="ghost" title="Edit my profile" onPress={() => router.push('/profile')} /> : (

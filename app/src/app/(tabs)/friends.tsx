@@ -54,7 +54,7 @@ export default function Friends() {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.line, flexWrap: 'wrap' }}>
       <Pressable onPress={() => router.push(`/golfer/${p.username}`)} accessibilityRole="button" style={{ flex: 1, minWidth: 160 }}>
         <Serif>{nameOf(p)}</Serif>
-        <Body muted size={14}>{['@' + p.username, p.handicap != null ? `hcp ${f1(p.handicap)}` : null].filter(Boolean).join(' · ')}</Body>
+        <Body muted size={14}>{['@' + p.username, null].filter(Boolean).join(' · ')}</Body>
       </Pressable>
       {children}
     </View>

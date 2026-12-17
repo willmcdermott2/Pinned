@@ -33,7 +33,8 @@
         {
           "photosPermission": "pinned uses your photos so you can add pictures of courses you've played."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "scheme": "pinned"
   }

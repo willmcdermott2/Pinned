@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'rea
 import { Body, Button, Field, Serif, Title } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
-import { useColors } from '../lib/theme';
+import { serifItalic, useColors } from '../lib/theme';
 import { where } from '../lib/types';
 
 export default function EditProfile() {
@@ -61,11 +61,17 @@ export default function EditProfile() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
       <Stack.Screen options={{ title: 'Your profile' }} />
-      <ScrollView contentContainerStyle={{ padding: 24, gap: 16, width: '100%', maxWidth: 560, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 24, gap: 16, width: '100%', maxWidth: 560, alignSelf: 'center' }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Title>Your profile</Title>
         <Field label="Name" value={name} onChangeText={setName} maxLength={60} placeholder="How friends know you" textContentType="name" />
         <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} />
-        <Field label="Handicap index" value={hcp} onChangeText={setHcp} keyboardType="numbers-and-punctuation" placeholder="e.g. 12.4, or +2" maxLength={5} />
+        <View style={{ gap: 6 }}>
+          <Body style={{ fontWeight: '600', fontSize: 15 }}>Handicap index</Body>
+          <View style={{ minHeight: 48, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: c.card }}>
+            <Body muted style={{ fontFamily: serifItalic }}>Coming soon, verified through England Golf</Body>
+          </View>
+          <Body muted size={13}>Rankings by handicap will only use verified handicaps, so they can be trusted.</Body>
+        </View>
         <View style={{ gap: 6 }}>
           <Field label="Home club" value={q} onChangeText={setQ} placeholder={home ? course(home).name : 'Search courses'} />
           {home && !q ? <Pressable onPress={() => setHome(null)} accessibilityRole="button"><Body muted size={14}>{course(home).name} · tap to clear</Body></Pressable> : null}
@@ -75,7 +81,7 @@ export default function EditProfile() {
             </Pressable>
           ))}
         </View>
-        <Field label="About you" value={bio} onChangeText={setBio} maxLength={280} multiline placeholder="Favourite links, the course you'd play every day…" style={{ minHeight: 90, textAlignVertical: 'top' }} />
+        <Field label="About you" value={bio} onChangeText={setBio} maxLength={280} multiline submitBehavior="blurAndSubmit" returnKeyType="done" placeholder="Favourite links, the course you'd play every day…" style={{ minHeight: 90, textAlignVertical: 'top' }} />
         <Button title="Save" onPress={save} busy={busy} />
         {msg ? <Body muted>{msg}</Body> : null}
         <Button kind="ghost" title="See my public page" onPress={() => router.push(`/golfer/${profile.username}`)} />

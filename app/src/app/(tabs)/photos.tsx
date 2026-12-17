@@ -5,7 +5,8 @@ import { Screen } from '../../components/screen';
 import { Body, Button, Card, Chip, Serif, Title } from '../../components/ui';
 import { deletePhoto, listPhotos, type Photo } from '../../lib/photos';
 import { useStore } from '../../lib/store';
-import { useColors } from '../../lib/theme';
+import { longDate } from '../../lib/dates';
+import { serifItalic, useColors } from '../../lib/theme';
 
 type Who = 'mine' | 'friends' | 'all';
 const VIS = { public: 'Everyone', friends: 'Friends', private: 'Only you' } as const;
@@ -46,7 +47,16 @@ export default function Gallery() {
     photos.forEach(p => n.set(p.course_id, (n.get(p.course_id) ?? 0) + 1));
     return [...n.entries()].sort((a, b) => course(a[0]).name.localeCompare(course(b[0]).name));
   }, [photos, course]);
-  const shown = only ? photos.filter(p => p.course_id === only) : photos;
+  const { mine } = useStore();
+  // One section per course, newest first; each shows the day you played (or the newest photo's date).
+  const groups = useMemo(() => {
+    const list = only ? photos.filter(p => p.course_id === only) : photos;
+    const m = new Map<string, Photo[]>();
+    list.forEach(p => { if (!m.has(p.course_id)) m.set(p.course_id, []); m.get(p.course_id)!.push(p); });
+    const played = new Map(mine.map(r => [r.course_id, r.played_on]));
+    return [...m.entries()].map(([id, ps]) => ({ id, photos: ps, date: (scope === 'mine' && played.get(id)) || ps[0].created_at }));
+  }, [photos, only, mine, scope]);
+  const shown = groups.flatMap(g => g.photos);
   const cols = width < 520 ? 3 : width < 900 ? 4 : 5;
   const gap = 4;
   const inner = Math.min(width, 1100) - 40;
@@ -79,12 +89,25 @@ export default function Gallery() {
       ) : null}
       {err ? <Body muted>{err}</Body> : null}
       {shown.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
-          {shown.map((p, i) => (
-            <Pressable key={p.id} onPress={() => setOpen(i)} accessibilityRole="imagebutton" accessibilityLabel={p.caption || `Photo at ${course(p.course_id).name}`}
-              style={({ pressed }) => ({ width: tile, height: tile, borderRadius: 6, overflow: 'hidden', backgroundColor: c.soft, opacity: pressed ? 0.8 : 1 })}>
-              {p.url ? <Image source={{ uri: p.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
-            </Pressable>
+        <View style={{ gap: 22 }}>
+          {groups.map(g => (
+            <View key={g.id} style={{ gap: 8 }}>
+              <Pressable onPress={() => router.push(`/course/${g.id}`)} accessibilityRole="button" style={{ gap: 0 }}>
+                <Serif size={21}>{course(g.id).name}</Serif>
+                <Body muted style={{ fontFamily: serifItalic, fontSize: 16 }}>{longDate(g.date)}{g.photos.length > 1 ? ` · ${g.photos.length} photos` : ''}</Body>
+              </Pressable>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+                {g.photos.map(p => {
+                  const i = shown.indexOf(p);
+                  return (
+                    <Pressable key={p.id} onPress={() => setOpen(i)} accessibilityRole="imagebutton" accessibilityLabel={p.caption || `Photo at ${course(p.course_id).name}`}
+                      style={({ pressed }) => ({ width: tile, height: tile, borderRadius: 6, overflow: 'hidden', backgroundColor: c.soft, opacity: pressed ? 0.8 : 1 })}>
+                      {p.url ? <Image source={{ uri: p.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
           ))}
         </View>
       ) : !loading && (
@@ -104,7 +127,7 @@ export default function Gallery() {
             <View style={{ padding: 20, gap: 4, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
               <Serif size={19} style={{ color: '#fff' }} >{course(cur.course_id).name}</Serif>
               {cur.caption ? <Text style={{ color: '#eee', fontSize: 15 }}>{cur.caption}</Text> : null}
-              <Text style={{ color: '#aaa', fontSize: 13 }}>{cur.user_id === uid ? 'You' : cur.by ?? 'A golfer'} · {VIS[cur.visibility]}</Text>
+              <Text style={{ color: '#aaa', fontSize: 13 }}>{cur.user_id === uid ? 'You' : cur.by ?? 'A golfer'} · {longDate(cur.created_at)} · {VIS[cur.visibility]}</Text>
               <View style={{ flexDirection: 'row', gap: 18, marginTop: 10, flexWrap: 'wrap' }}>
                 <Text style={{ color: '#fff', fontSize: 15 }} onPress={() => { setOpen(null); router.push(`/course/${cur.course_id}`); }}>View course</Text>
                 {cur.user_id === uid ? <Text style={{ color: '#e8a99a', fontSize: 15 }} onPress={() => remove(cur)}>Remove</Text> : null}

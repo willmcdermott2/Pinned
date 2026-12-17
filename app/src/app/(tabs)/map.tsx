@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { Header } from '../../components/screen';
 import { Body, Button, Chip, Pill, Serif } from '../../components/ui';
 import { useStore } from '../../lib/store';
@@ -10,7 +10,9 @@ import { FEATURED_RANK } from '../../lib/featured';
 import { supabase } from '../../lib/supabase';
 import { bandColor, serif, useColors, type Colors } from '../../lib/theme';
 import { f1, plural, where, type Course, type PinScore } from '../../lib/types';
+import { REGIONS } from '../../lib/regions';
 import { COAST, MAP_H, MAP_W, project } from '../../lib/ukmap';
+import { Modal, ScrollView } from 'react-native';
 
 type Dot = { co: Course; x: number; y: number };
 type Filter = 'all' | 'played' | 'bucket';
@@ -32,6 +34,15 @@ const Dots = memo(function Dots({ dots, r, c, mine, bucket, sel }: { dots: Dot[]
   );
 });
 
+// County and region outlines, redrawn only when the zoom step changes.
+const RegionLines = memo(function RegionLines({ w, c, sel }: { w: number; c: Colors; sel: string | null }) {
+  return (
+    <G>
+      {REGIONS.map(r => <Path key={r.name} d={r.d} fill={r.name === sel ? c.ink : 'none'} fillOpacity={r.name === sel ? 0.05 : 0} stroke={r.name === sel ? c.ink : c.mut} strokeOpacity={r.name === sel ? 0.9 : 0.28} strokeWidth={r.name === sel ? w * 2.2 : w} />)}
+    </G>
+  );
+});
+
 export default function MapScreen() {
   const c = useColors();
   const { courses, mine, bucket, course, session, toggleBucket, world, launched, social } = useStore();
@@ -46,12 +57,17 @@ export default function MapScreen() {
   const [view, setView] = useState({ cx: MAP_W / 2, cy: MAP_H / 2, z: 1 });
   const [dotZoom, setDotZoom] = useState(1);
   const [sel, setSel] = useState<string | null>(null);
+  const [region, setRegion] = useState<string | null>(null);
+  const [regionsOpen, setRegionsOpen] = useState(false);
   const box = useRef<any>(null);
 
   const mineMap = useMemo(() => new Map(mine.map(r => [r.course_id, r])), [mine]);
   const bucketSet = useMemo(() => new Set(bucket), [bucket]);
   const all = useMemo(() => [...courses.values()].filter(x => x.lat != null && x.lon != null).map(co => ({ co, ...project(co.lon!, co.lat!) })), [courses]);
-  const filtered = useMemo(() => filter === 'played' ? all.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? all.filter(d => bucketSet.has(d.co.id)) : all, [all, filter, mineMap, bucketSet]);
+  const filtered = useMemo(() => {
+    const base = region ? all.filter(d => d.co.region === region) : all;
+    return filter === 'played' ? base.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? base.filter(d => bucketSet.has(d.co.id)) : base;
+  }, [all, filter, mineMap, bucketSet, region]);
 
   // How notable each course is, so a zoomed-out map shows only the best. Community rankings win once they exist;
   // until then a hand-picked list of the best-known GB&I courses leads (lib/featured.ts). Your own pins and bucket list always show.
@@ -126,7 +142,7 @@ export default function MapScreen() {
   // and from about 6x every course. Patches are fixed squares on the map so panning doesn't reshuffle them.
   const level = Math.max(0, Math.floor(Math.log2(dotZoom)));
   const dots = useMemo(() => {
-    if (filter !== 'all' || level >= 3) return filtered;
+    if (filter !== 'all' || level >= 3 || region) return filtered;
     const cell = level === 0 ? 70 : level === 1 ? 30 : 14; // map units: roughly 0.7, 0.35 and 0.2 degrees of latitude
     const best = new Map<string, Dot>();
     const keep: Dot[] = [];
@@ -155,6 +171,7 @@ export default function MapScreen() {
           <Chip label={`All ${all.length.toLocaleString()}`} on={filter === 'all'} onPress={() => setFilter('all')} />
           <Chip label={`Played ${mine.filter(m => course(m.course_id).lat != null).length}`} on={filter === 'played'} onPress={() => setFilter('played')} />
           <Chip label={`Bucket list ${bucket.length}`} on={filter === 'bucket'} onPress={() => setFilter('bucket')} />
+          <Chip label={region ? `${region} ×` : 'Regions'} on={!!region} onPress={() => (region ? setRegion(null) : setRegionsOpen(true))} />
         </View>
         <View style={{ zIndex: 5 }}>
           <TextInput value={q} onChangeText={setQ} placeholder="Find a course on the map" placeholderTextColor={c.mut} accessibilityLabel="Find a course on the map"
@@ -174,6 +191,10 @@ export default function MapScreen() {
           {size.w > 0 && (
             <Svg width={size.w} height={size.h} viewBox={vb} pointerEvents="none">
               <Path d={COAST} fill={c.soft} stroke={c.line} strokeWidth={1.2 * upp} />
+              <RegionLines w={0.9 * fit / dotZoom} c={c} sel={region} />
+              {view.z >= 2 ? REGIONS.filter(r => (r.box[2] - r.box[0]) / upp > 90 && r.label[0] > view.cx - vw / 2 && r.label[0] < view.cx + vw / 2 && r.label[1] > view.cy - vh / 2 && r.label[1] < view.cy + vh / 2).map(r => (
+                <SvgText key={r.name} x={r.label[0]} y={r.label[1]} fontSize={11 * upp} fill={c.mut} textAnchor="middle" fontStyle="italic" opacity={0.85}>{r.name.replace(/^County /, 'Co. ')}</SvgText>
+              )) : null}
               <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} sel={sel} />
             </Svg>
           )}
@@ -187,7 +208,14 @@ export default function MapScreen() {
           ))}
         </View>
         <Text pointerEvents="none" style={{ position: 'absolute', left: 12, top: 10, fontSize: 11, color: c.mut }}>Courses © OpenStreetMap contributors</Text>
-        {hiddenCount > 0 && !s ? <Text pointerEvents="none" style={{ position: 'absolute', left: 12, bottom: 12, fontSize: 13, color: c.mut, backgroundColor: c.bg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: 'hidden' }}>Showing {dots.length.toLocaleString()} of {filtered.length.toLocaleString()} · zoom in for more</Text> : null}
+        {region && !s ? (() => {
+          const r = REGIONS.find(x => x.name === region);
+          return <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: c.bg, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: c.line, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flex: 1 }}><Serif size={19}>{region}</Serif><Body muted size={13}>{r?.country} · {plural(filtered.length, 'course')}{filter !== 'all' ? ` ${filter === 'played' ? 'played' : 'on your bucket list'}` : ''}</Body></View>
+            <Button kind="ghost" title="Clear" onPress={() => { setRegion(null); zoomTo(1, MAP_W / 2, MAP_H / 2); }} style={{ paddingVertical: 8, minHeight: 0 }} />
+          </View>;
+        })() : null}
+        {hiddenCount > 0 && !s && !region ? <Text pointerEvents="none" style={{ position: 'absolute', left: 12, bottom: 12, fontSize: 13, color: c.mut, backgroundColor: c.bg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: 'hidden' }}>Showing {dots.length.toLocaleString()} of {filtered.length.toLocaleString()} · zoom in for more</Text> : null}
         {s ? (
           <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: c.bg, borderRadius: 18, padding: 16, gap: 8, borderWidth: 1, borderColor: c.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
@@ -208,6 +236,31 @@ export default function MapScreen() {
           </View>
         ) : null}
       </View>
+      <Modal visible={regionsOpen} animationType="slide" transparent onRequestClose={() => setRegionsOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(20,20,18,0.25)' }} onPress={() => setRegionsOpen(false)} />
+        <View style={{ maxHeight: '75%', backgroundColor: c.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 16 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginBottom: 6 }}>
+            <Serif size={22} style={{ flex: 1 }}>Browse by region</Serif>
+            <Pressable onPress={() => setRegionsOpen(false)} accessibilityLabel="Close" hitSlop={10}><Text style={{ fontSize: 24, color: c.mut }}>×</Text></Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
+            {['Scotland', 'England', 'Wales', 'Northern Ireland', 'Ireland'].map(country => (
+              <View key={country} style={{ marginTop: 14 }}>
+                <Body muted size={13} style={{ fontFamily: serif, fontSize: 15, marginBottom: 4 }}>{country}</Body>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {REGIONS.filter(r => r.country === country && r.courses > 0).map(r => (
+                    <Chip key={r.name} label={`${r.name.replace(/^County /, 'Co. ')} · ${r.courses}`} on={region === r.name} onPress={() => {
+                      setRegionsOpen(false); setRegion(r.name); setSel(null);
+                      const [x0, y0, x1, y1] = r.box, bw = Math.max(8, x1 - x0), bh = Math.max(8, y1 - y0);
+                      zoomTo(Math.min(size.w * fit / (bw * 1.25), size.h * fit / (bh * 1.25)), (x0 + x1) / 2, (y0 + y1) / 2);
+                    }} />
+                  ))}
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

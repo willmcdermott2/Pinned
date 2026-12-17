@@ -29,10 +29,13 @@ type Store = {
 const BASE = 'id,name,place,country,type,booking_url,verified';
 async function loadCourses(): Promise<{ data: Course[] | null; error: any }> {
   const page = (cols: string, i: number) => supabase.from('courses').select(cols).order('id').range(i * 1000, i * 1000 + 999);
-  let cols = `${BASE},lat,lon,holes,website`;
-  const first = await page(cols, 0);
-  if (first.error) { cols = BASE; } // before the map update, those columns don't exist yet
-  const pages = first.error ? [await page(cols, 0)] : [first];
+  // Newer columns are tried first; an older database without them still loads.
+  let first: Awaited<ReturnType<typeof page>> | null = null, cols = BASE;
+  for (const c of [`${BASE},lat,lon,holes,website,region`, `${BASE},lat,lon,holes,website`, BASE]) {
+    first = await page(c, 0); cols = c;
+    if (!first.error) break;
+  }
+  const pages = [first!];
   for (let i = 1; pages[pages.length - 1].data?.length === 1000 && i < 20; i += 4) {
     const more = await Promise.all([i, i + 1, i + 2, i + 3].map(n => page(cols, n)));
     pages.push(...more);

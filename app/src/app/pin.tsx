@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { Body, Button, Card, Chip, Field, Pill, Serif, Title } from '../components/ui';
+import { DateField } from '../components/datefield';
 import { FadeIn } from '../components/fade';
 import { success, tap } from '../lib/feel';
 import { useStore } from '../lib/store';
@@ -36,7 +37,7 @@ export default function Pin() {
   useEffect(() => {
     if (!co || !uid) return;
     const p = mine.find(r => r.course_id === co.id);
-    setPlayed(p?.played_on ? p.played_on.slice(0, 7) : '');
+    setPlayed(p?.played_on ? p.played_on.slice(0, 10) : '');
     supabase.from('reviews').select('body,is_public').eq('user_id', uid).eq('course_id', co.id).maybeSingle()
       .then(({ data }) => { setReview(data?.body ?? ''); setRevPublic(data ? data.is_public : true); });
     setFee('');
@@ -51,7 +52,6 @@ export default function Pin() {
   const pinned = new Set(mine.map(r => r.course_id));
 
   function choose(b: Band) {
-    if (played && !/^\d{4}-\d{2}$/.test(played)) return setErr('Write the month you played as YYYY-MM, for example 2025-06.');
     if (fee.trim() && !/^\d{1,4}$/.test(fee.trim().replace(/^£/, ''))) return setErr('Write the green fee as a whole number of pounds, for example 85.');
     setErr('');
     const list = mine.filter(r => r.band === b && r.course_id !== co!.id).sort((x, y) => x.position - y.position).map(r => r.course_id);
@@ -78,7 +78,7 @@ export default function Pin() {
         if (error) throw error;
         addCourse(co);
       }
-      const { error } = await supabase.rpc('pin_course', { p_course: co.id, p_band: b, p_position: pos, p_played_on: played ? `${played}-01` : null });
+      const { error } = await supabase.rpc('pin_course', { p_course: co.id, p_band: b, p_position: pos, p_played_on: played || null });
       if (error) throw error;
       const body = review.trim();
       const r = body
@@ -137,7 +137,8 @@ export default function Pin() {
   );
 
   if (step === 'feel' && co) return (
-    <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90} style={{ flex: 1 }}>
+    <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Title>How was {co.name}?</Title>
       <Body muted>{[where(co), co.type !== 'Other' ? co.type : null].filter(Boolean).join(' · ')}</Body>
       {!co.verified && !co.custom ? <View style={{ gap: 8 }}>
@@ -146,9 +147,9 @@ export default function Pin() {
           {TYPES.map(t => <Chip key={t} label={t} on={(myType ?? co.type) === t} onPress={() => { tap(); setMyType(myType === t ? null : t); }} />)}
         </View>
       </View> : null}
-      <Field label="Month played (optional)" value={played} onChangeText={setPlayed} placeholder="YYYY-MM" maxLength={7} keyboardType="numbers-and-punctuation" />
-      <Field label="Green fee you paid, £ (optional)" value={fee} onChangeText={setFee} placeholder="e.g. 85" maxLength={5} keyboardType="number-pad" />
-      <Field label="Your review (optional)" value={review} onChangeText={setReview} multiline maxLength={4000} placeholder="Greens, routing, the hole you'll never forget…" style={{ minHeight: 110, textAlignVertical: 'top' }} />
+      <DateField label="Day you played (optional)" value={played || null} onChange={d => setPlayed(d ?? '')} />
+      <Field label="Green fee you paid, £ (optional)" value={fee} onChangeText={setFee} placeholder="e.g. 85" maxLength={5} keyboardType="number-pad" returnKeyType="done" />
+      <Field label="Your review (optional)" value={review} onChangeText={setReview} multiline submitBehavior="blurAndSubmit" returnKeyType="done" maxLength={4000} placeholder="Greens, routing, the hole you'll never forget…" style={{ minHeight: 110, textAlignVertical: 'top' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Switch value={revPublic} onValueChange={setRevPublic} /><Body>Let other golfers read my review</Body></View>
       {err ? <Body style={{ color: c.meh }}>{err}</Body> : null}
       <View style={{ gap: 10 }}>
@@ -160,6 +161,7 @@ export default function Pin() {
         ))}
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 
   if (step === 'cmp' && co) {

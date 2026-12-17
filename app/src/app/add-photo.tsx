@@ -46,7 +46,7 @@ export default function AddPhoto() {
   if (!session) return <ScrollView contentContainerStyle={wrap}><Title>Sign in to add photos</Title><Button title="Sign in" onPress={() => router.replace('/auth')} /></ScrollView>;
 
   return (
-    <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Title>Add a photo</Title>
       {courseId ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -65,7 +65,7 @@ export default function AddPhoto() {
       )}
       {img ? <Image source={{ uri: img.uri }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 18, backgroundColor: c.soft }} resizeMode="cover" /> : null}
       <Button kind="ghost" title={img ? 'Choose a different photo' : 'Choose a photo'} onPress={pick} />
-      <Field label="Caption (optional)" value={caption} onChangeText={setCaption} maxLength={200} placeholder="Four-ball on the 18th" />
+      <Field label="Caption (optional)" value={caption} onChangeText={setCaption} maxLength={200} placeholder="Four-ball on the 18th" returnKeyType="done" />
       <Body style={{ fontWeight: '600' }}>Who can see it</Body>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Chip label="Everyone" on={vis === 'public'} onPress={() => setVis('public')} />
