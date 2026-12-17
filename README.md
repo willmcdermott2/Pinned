@@ -62,3 +62,8 @@ The tests cover sign-up and usernames, pin ordering and scores, re-pinning and u
 UK and Ireland course locations: © OpenStreetMap contributors, available under the
 Open Database License (ODbL), via github.com/sbeppuz/golf-course-directory
 (`tools/build_uk_courses.py` builds the SQL). The map outline is Natural Earth (public domain).
+
+Course hero photos in `course_hero_photos` (`supabase/hero_photos.sql`) come from Wikimedia Commons,
+each under the licence recorded with it (so far all CC BY-SA 2.0, from Geograph Britain and Ireland).
+The app shows the photographer and licence on every one; only add photos whose licence allows this,
+or that a club has given written permission for.

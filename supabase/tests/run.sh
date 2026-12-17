@@ -14,4 +14,5 @@ $P -f "$ROOT/supabase/seed.sql"
 $P -f "$ROOT/supabase/world_places.sql"
 $P -c "select load_world_courses(pg_read_file('$ROOT/app/public/data/world-courses.json')::jsonb)"
 for f in "$ROOT"/supabase/seed_uk_courses.sql "$ROOT"/supabase/seed_uk_courses_part1.sql "$ROOT"/supabase/seed_uk_courses_part2.sql; do $P -f "$f"; done
+$P -f "$ROOT/supabase/hero_photos.sql"
 $P -f "$HERE/test.sql"
