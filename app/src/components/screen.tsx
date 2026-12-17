@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
-import { supabase } from '../lib/supabase';
 import { useColors } from '../lib/theme';
-import { Body, Button, Logo, Title } from './ui';
+import { Menu, MenuButton } from './menu';
+import { Body, Button, Title } from './ui';
 
 export function Screen({ children, refreshing, onRefresh }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   const c = useColors();
@@ -23,17 +23,15 @@ export function Screen({ children, refreshing, onRefresh }: { children: ReactNod
 
 function Header() {
   const c = useColors();
-  const { session, profile, error } = useStore();
+  const { session, error, markSeen } = useStore();
+  const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <Logo size={38} />
+        <MenuButton open={open} onOpen={() => setOpen(true)} />
+        <Menu open={open} onClose={() => { markSeen(); setOpen(false); }} />
         <Title size={40} style={{ flexGrow: 1 }}>pinned</Title>
-        {session ? (
-          <Pressable onPress={() => supabase.auth.signOut()} accessibilityRole="button" style={{ padding: 8 }}>
-            <Text style={{ color: c.mut, fontSize: 15 }}>@{profile?.username ?? ''} · Sign out</Text>
-          </Pressable>
-        ) : (
+        {session ? null : (
           <Pressable onPress={() => router.push('/auth')} accessibilityRole="button" style={{ padding: 8 }}>
             <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>Sign in</Text>
           </Pressable>

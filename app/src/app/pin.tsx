@@ -12,7 +12,7 @@ type Step = 'pick' | 'new' | 'feel' | 'cmp' | 'saving' | 'done';
 export default function Pin() {
   const c = useColors();
   const params = useLocalSearchParams<{ course?: string }>();
-  const { courses, course, mine, session, reload, addCourse } = useStore();
+  const { courses, course, mine, session, reload, addCourse, bucket, toggleBucket } = useStore();
   const uid = session?.user.id;
   const [step, setStep] = useState<Step>(params.course ? 'feel' : 'pick');
   const [q, setQ] = useState('');
@@ -75,6 +75,7 @@ export default function Pin() {
         ? await supabase.from('reviews').upsert({ user_id: uid, course_id: co.id, body, is_public: revPublic })
         : await supabase.from('reviews').delete().eq('user_id', uid).eq('course_id', co.id);
       if (r.error) throw r.error;
+      if (bucket.includes(co.id)) await toggleBucket(co.id).catch(() => {});
       await reload();
       setStep('done');
     } catch (e: any) {

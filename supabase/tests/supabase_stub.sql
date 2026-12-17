@@ -14,3 +14,5 @@ create function storage.foldername(name text) returns text[] language sql immuta
 alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated, service_role;
 grant all on storage.objects to anon, authenticated, service_role;
+alter table auth.users add column encrypted_password text;
+create schema extensions; create extension pgcrypto schema extensions;

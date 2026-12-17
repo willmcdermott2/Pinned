@@ -1,0 +1,85 @@
+import { router, Stack } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Body, Button, Field, Serif, Title } from '../components/ui';
+import { useStore } from '../lib/store';
+import { supabase } from '../lib/supabase';
+import { useColors } from '../lib/theme';
+import { where } from '../lib/types';
+
+export default function EditProfile() {
+  const c = useColors();
+  const { session, profile, courses, course, reload } = useStore();
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [bio, setBio] = useState('');
+  const [hcp, setHcp] = useState('');
+  const [home, setHome] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!profile) return;
+    setName(profile.display_name ?? ''); setUsername(profile.username); setBio(profile.bio ?? '');
+    setHcp(profile.handicap != null ? String(profile.handicap) : ''); setHome(profile.home_course ?? null);
+  }, [profile]);
+
+  const matches = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    return ql.length < 2 ? [] : [...courses.values()].filter(x => `${x.name} ${where(x)}`.toLowerCase().includes(ql)).slice(0, 8);
+  }, [q, courses]);
+
+  if (!session || !profile) return <View style={{ padding: 24 }}><Body muted>Sign in to edit your profile.</Body></View>;
+
+  const save = async () => {
+    setMsg('');
+    const u = username.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(u)) return setMsg('Usernames are 3 to 20 lowercase letters, numbers or underscores.');
+    let handicap: number | null = null;
+    if (hcp.trim()) {
+      const t = hcp.trim().replace(/^\+/, '-');
+      handicap = Number(t);
+      if (!Number.isFinite(handicap) || handicap < -10 || handicap > 54) return setMsg('Handicap should be between +10 and 54. Write plus handicaps like +2.');
+      handicap = Math.round(handicap * 10) / 10;
+    }
+    setBusy(true);
+    try {
+      if (u !== profile.username) {
+        const { data: taken } = await supabase.from('profiles').select('id').eq('username', u).maybeSingle();
+        if (taken) return setMsg('That username is taken. Try another.');
+      }
+      const { error } = await supabase.from('profiles')
+        .update({ display_name: name.trim() || null, username: u, bio: bio.trim() || null, home_course: home, handicap })
+        .eq('id', profile.id);
+      if (error) return setMsg(error.message.includes('handicap') ? "Handicaps aren't switched on yet. Clear that box to save the rest." : error.message);
+      await reload();
+      router.back();
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
+      <Stack.Screen options={{ title: 'Your profile' }} />
+      <ScrollView contentContainerStyle={{ padding: 24, gap: 16, width: '100%', maxWidth: 560, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+        <Title>Your profile</Title>
+        <Field label="Name" value={name} onChangeText={setName} maxLength={60} placeholder="How friends know you" textContentType="name" />
+        <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} />
+        <Field label="Handicap index" value={hcp} onChangeText={setHcp} keyboardType="numbers-and-punctuation" placeholder="e.g. 12.4, or +2" maxLength={5} />
+        <View style={{ gap: 6 }}>
+          <Field label="Home club" value={q} onChangeText={setQ} placeholder={home ? course(home).name : 'Search courses'} />
+          {home && !q ? <Pressable onPress={() => setHome(null)} accessibilityRole="button"><Body muted size={14}>{course(home).name} · tap to clear</Body></Pressable> : null}
+          {matches.map(m => (
+            <Pressable key={m.id} onPress={() => { setHome(m.id); setQ(''); }} accessibilityRole="button" style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line }}>
+              <Serif size={17}>{m.name}</Serif><Body muted size={13}>{where(m)}</Body>
+            </Pressable>
+          ))}
+        </View>
+        <Field label="About you" value={bio} onChangeText={setBio} maxLength={280} multiline placeholder="Favourite links, the course you'd play every day…" style={{ minHeight: 90, textAlignVertical: 'top' }} />
+        <Button title="Save" onPress={save} busy={busy} />
+        {msg ? <Body muted>{msg}</Body> : null}
+        <Button kind="ghost" title="See my public page" onPress={() => router.push(`/golfer/${profile.username}`)} />
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

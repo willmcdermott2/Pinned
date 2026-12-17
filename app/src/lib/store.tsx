@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { emptySocial, getSeen, loadSocial, setSeen, type Social } from './social';
 import { supabase } from './supabase';
 import type { Course, PinScore, Profile, Progress, WorldRow } from './types';
 
@@ -16,6 +17,12 @@ type Store = {
   course: (id: string) => Course;
   reload: () => Promise<void>;
   addCourse: (c: Course) => void;
+  social: Social;
+  bucket: string[];
+  toggleBucket: (courseId: string) => Promise<void>;
+  reloadSocial: () => Promise<void>;
+  unread: number;
+  markSeen: () => void;
 };
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
@@ -29,7 +36,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [social, setSocial] = useState<Social>(emptySocial);
+  const [seen, setSeenAt] = useState('');
+  const [bucket, setBucket] = useState<string[]>([]);
   const uid = session?.user.id ?? null;
+
+  useEffect(() => { getSeen().then(setSeenAt).catch(() => {}); }, []);
+  const reloadSocial = useCallback(async () => {
+    if (!uid) return setSocial(emptySocial);
+    try { setSocial(await loadSocial(uid)); } catch { /* friends need the latest database update; keep the rest working */ }
+  }, [uid]);
+  useEffect(() => { reloadSocial(); }, [reloadSocial]);
+  const loadBucket = useCallback(async () => {
+    if (!uid) return setBucket([]);
+    const { data, error } = await supabase.from('bucket_list').select('course_id').eq('user_id', uid).order('added_at', { ascending: false });
+    if (!error) setBucket((data ?? []).map(r => r.course_id as string));
+  }, [uid]);
+  useEffect(() => { loadBucket(); }, [loadBucket]);
+  const toggleBucket = useCallback(async (courseId: string) => {
+    if (!uid) return;
+    const on = bucket.includes(courseId);
+    setBucket(b => (on ? b.filter(x => x !== courseId) : [courseId, ...b]));
+    const { error } = on
+      ? await supabase.from('bucket_list').delete().eq('user_id', uid).eq('course_id', courseId)
+      : await supabase.from('bucket_list').insert({ course_id: courseId });
+    if (error) { await loadBucket(); throw error; }
+  }, [uid, bucket, loadBucket]);
+  const unread = social.notices.filter(n => n.at > seen).length;
+  const markSeen = useCallback(() => {
+    const at = social.notices[0]?.at;
+    if (at && at > seen) { setSeenAt(at); setSeen(at).catch(() => {}); }
+  }, [social, seen]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -43,7 +80,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         supabase.from('courses').select('id,name,place,country,type,booking_url').order('name').limit(5000),
         supabase.from('world_rankings').select('*').order('world_rank').limit(2000),
         uid ? supabase.from('pin_scores').select('*').eq('user_id', uid).order('rank') : Promise.resolve({ data: [], error: null }),
-        uid ? supabase.from('profiles').select('id,username,display_name').eq('id', uid).maybeSingle() : Promise.resolve({ data: null, error: null }),
+        uid ? supabase.from('profiles').select('*').eq('id', uid).maybeSingle() : Promise.resolve({ data: null, error: null }),
         supabase.from('ranking_progress').select('*').maybeSingle(),
       ]);
       const err = c.error || m.error || p.error;
@@ -62,13 +99,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [uid]);
 
   useEffect(() => { reload(); }, [reload]);
+  const reloadAll = useCallback(async () => { await Promise.all([reload(), reloadSocial(), loadBucket()]); }, [reload, reloadSocial, loadBucket]);
 
   const value = useMemo<Store>(() => ({
-    ready, error, session, profile, courses, mine, world, progress, reload,
+    ready, error, session, profile, courses, mine, world, progress, reload: reloadAll, social, bucket, toggleBucket, reloadSocial, unread, markSeen,
     launched: !!progress && progress.qualifying_courses >= progress.launch_courses,
     course: id => courses.get(id) ?? { id, name: 'Unknown course', place: '', country: '', type: 'Other', booking_url: null },
     addCourse: c => setCourses(prev => new Map(prev).set(c.id, c)),
-  }), [ready, error, session, profile, courses, mine, world, progress, reload]);
+  }), [ready, error, session, profile, courses, mine, world, progress, reloadAll, social, bucket, toggleBucket, reloadSocial, unread, markSeen]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

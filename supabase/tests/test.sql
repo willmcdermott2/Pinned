@@ -109,4 +109,55 @@ do $$ begin
   begin insert into storage.objects (bucket_id,name) values ('course-photos','11111111-1111-1111-1111-111111111111/hack.jpg'); raise exception 'wrote into another folder'; exception when insufficient_privilege then null; end;
 end $$;
 commit;
+
+-- Sign in with a username: email only for the right password, capped tries
+update auth.users set encrypted_password = extensions.crypt('correct horse', extensions.gen_salt('bf')) where id='11111111-1111-1111-1111-111111111111';
+begin; set local role anon;
+do $$ begin
+  assert login_email('Will','correct horse')='a@example.com', 'username login';
+  assert login_email('will','wrong') is null, 'wrong password';
+  assert login_email('nobody','correct horse') is null, 'unknown user';
+  begin perform * from login_attempts; raise exception 'attempts readable'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+begin; set local role anon;
+do $$ begin
+  for i in 1..10 loop perform login_email('will','wrong'); end loop;
+  assert login_email('will','correct horse') is null, 'locked after 10 tries';
+end $$;
+commit;
+delete from login_attempts;
+
+-- Friends: request, crossed request accepts, handicap editable
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+do $$ begin
+  assert add_friend('11111111-1111-1111-1111-111111111111')='pending', 'request sent';
+  assert add_friend('11111111-1111-1111-1111-111111111111')='pending', 'request idempotent';
+end $$;
+update profiles set handicap = 12.4 where id = auth.uid();
+do $$ begin
+  begin update profiles set handicap = 99 where id = auth.uid(); raise exception 'bad handicap'; exception when check_violation then null; end;
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+do $$ begin
+  assert add_friend('33333333-3333-3333-3333-333333333333')='accepted', 'crossed request accepts';
+  assert (select responded_at is not null from friendships where requester='33333333-3333-3333-3333-333333333333'), 'accepted time';
+  assert are_friends(auth.uid(),'33333333-3333-3333-3333-333333333333'), 'now friends';
+end $$;
+commit;
+
+-- Bucket list: mine to edit, friends can read, strangers can't
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+insert into bucket_list (course_id) values ('ganton');
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+do $$ begin
+  assert (select count(*) from bucket_list where user_id='33333333-3333-3333-3333-333333333333')=1, 'friend sees bucket list';
+  begin insert into bucket_list (user_id, course_id) values ('33333333-3333-3333-3333-333333333333','pine-valley'); raise exception 'wrote other list'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+do $$ begin assert (select count(*) from bucket_list)=0, 'stranger cannot see bucket list'; end $$;
+commit;
 select 'ALL TESTS PASSED' as result;

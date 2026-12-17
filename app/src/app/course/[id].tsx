@@ -1,6 +1,6 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { PhotoGrid } from '../../components/photos';
 import { Body, Button, Card, Pill, Serif, Title } from '../../components/ui';
 import { deletePhoto, listPhotos, type Photo } from '../../lib/photos';
@@ -14,7 +14,7 @@ type Review = { user_id: string; body: string; is_public: boolean; updated_at: s
 export default function CourseScreen() {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { course, courses, ready, mine, world, session, reload, launched } = useStore();
+  const { course, courses, ready, mine, world, session, reload, launched, bucket, toggleBucket, social } = useStore();
   const co = course(id);
   const uid = session?.user.id;
   const mr = mine.find(x => x.course_id === id);
@@ -23,6 +23,15 @@ export default function CourseScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [friendPins, setFriendPins] = useState<{ user_id: string; score: number; band: string; rank: number }[]>([]);
+  const [bucketErr, setBucketErr] = useState('');
+  const friendIds = social.friends.map(f => f.id).join(',');
+  useEffect(() => {
+    if (!friendIds) return setFriendPins([]);
+    supabase.from('pin_scores').select('user_id,score,band,rank').eq('course_id', id).in('user_id', friendIds.split(','))
+      .then(({ data }) => setFriendPins(((data ?? []) as any[]).sort((a, b) => b.score - a.score)));
+  }, [id, friendIds]);
+  const onBucket = bucket.includes(id);
   const loadPhotos = useCallback(() => { listPhotos({ courseId: id, limit: 40 }).then(setPhotos).catch(() => setPhotos([])); }, [id]);
   useFocusEffect(useCallback(() => { loadPhotos(); }, [loadPhotos]));
 
@@ -73,8 +82,23 @@ export default function CourseScreen() {
         {uid ? <>
           <Button title={mr ? 'Re-pin or edit review' : 'Pin it'} onPress={() => router.push({ pathname: '/pin', params: { course: id } })} />
           {mr && <Button kind="ghost" title="Remove from my list" onPress={remove} />}
-        </> : <Button title="Create an account to pin it" onPress={() => router.push('/auth')} />}
+          {!mr && <Button kind="ghost" title={onBucket ? 'On your bucket list ✓' : 'Add to bucket list'} onPress={() => { setBucketErr(''); toggleBucket(id).catch(() => setBucketErr("Bucket lists aren't switched on yet.")); }} />}
+        </> : <Button title="Create an account to pin it" onPress={() => router.push('/auth?mode=signup')} />}
       </View>
+      {bucketErr ? <Body muted size={14}>{bucketErr}</Body> : null}
+      {friendPins.length ? <>
+        <Serif size={22} style={{ marginTop: 10 }}>Friends who've played it</Serif>
+        {friendPins.map(f => {
+          const p = social.friends.find(x => x.id === f.user_id)!;
+          return (
+            <Pressable key={f.user_id} accessibilityRole="button" onPress={() => router.push(`/golfer/${p.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }}>
+              <Body style={{ flex: 1 }}>{p.display_name || '@' + p.username}</Body>
+              <Body muted size={14}>their #{f.rank}</Body>
+              <Body style={{ fontFamily: serif, fontSize: 20 }}>{f1(f.score)}</Body>
+            </Pressable>
+          );
+        })}
+      </> : null}
       <Serif size={22} style={{ marginTop: 10 }}>Reviews</Serif>
       {reviews.length ? reviews.map(r => (
         <View key={r.user_id} style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 12, gap: 4 }}>

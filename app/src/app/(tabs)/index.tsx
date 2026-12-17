@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { CourseRow } from '../../components/rows';
 import { Screen } from '../../components/screen';
 import { Body, Button, Card, Chip, Pill, Score, Serif, Title } from '../../components/ui';
 import { useStore } from '../../lib/store';
@@ -9,7 +10,7 @@ import { f1, TYPES, where } from '../../lib/types';
 
 export default function MyCourses() {
   const c = useColors();
-  const { session, mine, course, reload } = useStore();
+  const { session, mine, course, reload, bucket } = useStore();
   const [type, setType] = useState('All');
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
@@ -18,7 +19,7 @@ export default function MyCourses() {
     <Screen><Card style={{ alignItems: 'center', gap: 12, paddingVertical: 36 }}>
       <Title size={30}>Your board starts here</Title>
       <Body muted style={{ textAlign: 'center', maxWidth: 440 }}>Create a free account to pin the courses you've played. Each one finds its exact place on your list through a few head-to-heads.</Body>
-      <Button title="Create an account" onPress={() => router.push('/auth')} />
+      <Button title="Create an account" onPress={() => router.push('/auth?mode=signup')} />
     </Card></Screen>
   );
   if (!mine.length) return (
@@ -79,6 +80,11 @@ export default function MyCourses() {
         ))}
         <Body muted size={14}>Your {best.t.toLowerCase()} courses score highest on average ({f1(best.avg)}).</Body>
       </Card>
+      {bucket.length ? <Card style={{ gap: 4 }}>
+        <Serif size={21}>Bucket list</Serif>
+        <Body muted size={14}>Courses you want to play. Add more from any course page.</Body>
+        {bucket.map(id => <CourseRow key={id} co={course(id)} />)}
+      </Card> : null}
     </Screen>
   );
 }
