@@ -88,20 +88,26 @@ export default function EditProfile() {
         <Field label="Name" value={name} onChangeText={setName} maxLength={60} placeholder="How friends know you" textContentType="name" />
         <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} />
         <View style={{ gap: 6 }}>
-          <Body style={{ fontWeight: '600', fontSize: 15 }}>Handicap index</Body>
-          <View style={{ minHeight: 48, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: c.card }}>
-            <Body muted style={{ fontFamily: serifItalic }}>Coming soon, verified through England Golf</Body>
-          </View>
-          <Body muted size={13}>Rankings by handicap will only use verified handicaps, so they can be trusted.</Body>
-        </View>
-        <View style={{ gap: 6 }}>
-          <Field label="Home club" value={q} onChangeText={setQ} placeholder={home ? course(home).name : 'Search courses'} />
-          {home && !q ? <Pressable onPress={() => setHome(null)} accessibilityRole="button"><Body muted size={14}>{course(home).name} · tap to clear</Body></Pressable> : null}
+          {home && !q ? <>
+            <Body style={{ fontWeight: '600', fontSize: 15 }}>Home club</Body>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: c.line, borderRadius: 14, padding: 12, backgroundColor: c.card }}>
+              <View style={{ flex: 1 }}><Serif size={17}>{course(home).name}</Serif><Body muted size={13}>{where(course(home))}</Body></View>
+              <Body muted size={14} style={{ textDecorationLine: 'underline' }} onPress={() => setHome(null)}>Remove</Body>
+            </View>
+          </> : <Field label="Home club" value={q} onChangeText={setQ} placeholder="Search for your club" />}
           {matches.map(m => (
             <Pressable key={m.id} onPress={() => { setHome(m.id); setQ(''); }} accessibilityRole="button" style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line }}>
               <Serif size={17}>{m.name}</Serif><Body muted size={13}>{where(m)}</Body>
             </Pressable>
           ))}
+          {home && !q ? null : <Body muted size={13}>Shown on your profile, and saved when you tap Save.</Body>}
+        </View>
+        <View style={{ gap: 6 }}>
+          <Body style={{ fontWeight: '600', fontSize: 15 }}>Handicap index</Body>
+          <View style={{ minHeight: 48, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: c.card }}>
+            <Body muted style={{ fontFamily: serifItalic }}>Coming soon, verified through England Golf</Body>
+          </View>
+          <Body muted size={13}>Rankings by handicap will only use verified handicaps, so they can be trusted.</Body>
         </View>
         <Field label="About you" value={bio} onChangeText={setBio} maxLength={280} multiline submitBehavior="blurAndSubmit" returnKeyType="done" placeholder="Favourite links, the course you'd play every day…" style={{ minHeight: 90, textAlignVertical: 'top' }} />
         <Button title="Save" onPress={save} busy={busy} />

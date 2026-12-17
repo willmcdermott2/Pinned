@@ -56,6 +56,12 @@ export default function CourseScreen() {
     supabase.from('rounds').select('played_on').eq('user_id', uid).eq('course_id', id).order('played_on', { ascending: false })
       .then(({ data }) => setRounds((data ?? []).map(r => r.played_on as string)), () => {});
   }, [id, uid, mine]);
+  // How other golfers rank it, before the Top 100 launches (provisional: every pinned course counts).
+  const [comm, setComm] = useState<{ golfers: number; mean_score: number; provisional_rank: number; ranked_courses: number } | null>(null);
+  useEffect(() => {
+    if (!uid || launched) return setComm(null);
+    supabase.rpc('course_community', { p_course: id }).then(({ data, error }) => setComm(error ? null : ((data ?? [])[0] ?? null)), () => setComm(null));
+  }, [id, uid, launched, mine]);
   // Club extras (history, gallery, booking link) for courses with a club profile.
   const [club, setClub] = useState<Club | null>(null);
   const [clubPhotos, setClubPhotos] = useState<string[]>([]);
@@ -108,13 +114,17 @@ export default function CourseScreen() {
       </View> : null}
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={{ flex: 1, padding: 16 }}><Body numberOfLines={1} style={{ fontFamily: serif, fontSize: 26, lineHeight: 34, paddingTop: 2 }}>{mr ? `#${mr.rank} · ${f1(mr.score)}` : 'Not pinned'}</Body><Body muted size={14}>your list</Body></Card>
+        {!launched && uid ? <Card style={{ flex: 1, padding: 16 }}>
+          <Body numberOfLines={1} style={{ fontFamily: serif, fontSize: 26, lineHeight: 34, paddingTop: 2 }}>{comm ? `#${comm.provisional_rank} · ${f1(Number(comm.mean_score))}` : 'No pins yet'}</Body>
+          <Body muted size={14}>{comm ? `golfers' ranking, ${plural(comm.golfers, 'golfer')} · provisional` : "golfers' ranking"}</Body>
+        </Card> : null}
         {launched && uid && <Card style={{ flex: 1, padding: 16 }}><Body numberOfLines={1} style={{ fontFamily: serif, fontSize: 26, lineHeight: 34, paddingTop: 2 }}>{wr ? `#${wi + 1} · ${f1(wr.score)}` : 'Unranked'}</Body><Body muted size={14}>Top 100{wr ? `, ${plural(wr.golfers, 'golfer')}` : ''}</Body></Card>}
       </View>
       {book ? <Button title="Book a tee time" onPress={openBooking} /> : <Body muted size={14}>Visitor booking for {co.name} isn't linked yet.</Body>}
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
         {uid ? <>
           {mr ? <Button title="Log another round" onPress={() => router.push({ pathname: '/pin', params: { course: id, again: '1' } })} /> : null}
-          <Button kind={mr ? 'ghost' : 'primary'} title={mr ? 'Re-rank or edit review' : 'Pin it'} onPress={() => router.push({ pathname: '/pin', params: { course: id } })} />
+          <Button kind={mr ? 'ghost' : 'primary'} title={mr ? 'Edit review or re-rank' : 'Pin it'} onPress={() => router.push({ pathname: '/pin', params: { course: id } })} />
           {mr && <Button kind="ghost" title="Remove from my list" onPress={remove} />}
           {!mr && <Button kind="ghost" title={onBucket ? 'On your bucket list ✓' : 'Add to bucket list'} onPress={() => { setBucketErr(''); toggleBucket(id).catch(() => setBucketErr("Bucket lists aren't switched on yet.")); }} />}
         </> : <Button title="Create an account to pin it" onPress={() => router.push('/auth?mode=signup')} />}

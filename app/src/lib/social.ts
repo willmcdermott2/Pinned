@@ -23,10 +23,10 @@ export async function loadSocial(uid: string): Promise<Social> {
   const other = (f: Friendship) => (f.requester === uid ? f.addressee : f.requester);
   // Comments on my reviews and replies to my comments (empty until the comments step is run).
   const cm = await supabase.rpc('my_comment_notices');
-  const comments = (cm.error ? [] : cm.data ?? []) as { id: string; review_user: string; course_id: string; user_id: string; body: string; created_at: string; kind: 'comment' | 'reply' }[];
+  const comments = (cm.error ? [] : cm.data ?? []) as { id: string; review_user: string; course_id: string; user_id: string | null; body: string; created_at: string; kind: 'comment' | 'reply'; alias?: string | null }[];
   const tg = await supabase.from('pin_tags').select('id,tagger,course_id,played_on,created_at').eq('tagged', uid).eq('status', 'open').order('created_at', { ascending: false }).limit(20);
   const tagRows = (tg.error ? [] : tg.data ?? []) as { id: string; tagger: string; course_id: string; played_on: string | null; created_at: string }[];
-  const ids = [...new Set([...rows.map(other), ...comments.map(x => x.user_id), ...tagRows.map(t => t.tagger)])];
+  const ids = [...new Set([...rows.map(other), ...comments.map(x => x.user_id).filter((x): x is string => !!x), ...tagRows.map(t => t.tagger)])];
   const { data: ps } = ids.length ? await supabase.from('profiles').select(PROFILE_COLS).in('id', ids) : { data: [] };
   const people = new Map(((ps ?? []) as Profile[]).map(p => [p.id, p]));
   const who = (id: string) => people.get(id) ?? { id, username: 'golfer', display_name: null };
@@ -47,7 +47,7 @@ export async function loadSocial(uid: string): Promise<Social> {
       key: `p:${p.user_id}:${p.course_id}:${p.updated_at}`, at: p.updated_at, kind: 'pinned' as const, who: who(p.user_id), courseId: p.course_id, band: p.band,
     })),
     ...tagRows.map(t => ({ key: `t:${t.id}`, at: t.created_at, kind: 'tag' as const, who: who(t.tagger), courseId: t.course_id, tagId: t.id, playedOn: t.played_on })),
-    ...comments.map(x => ({ key: `c:${x.id}`, at: x.created_at, kind: x.kind, who: who(x.user_id), courseId: x.course_id, reviewUser: x.review_user, text: x.body })),
+    ...comments.map(x => ({ key: `c:${x.id}`, at: x.created_at, kind: x.kind, who: x.alias || !x.user_id ? { id: `anon:${x.id}`, username: x.alias ?? 'golfer', display_name: x.alias ?? 'A golfer' } : who(x.user_id), courseId: x.course_id, reviewUser: x.review_user, text: x.body })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
 
   const st = new Map<string, 'friend' | 'incoming' | 'outgoing'>([

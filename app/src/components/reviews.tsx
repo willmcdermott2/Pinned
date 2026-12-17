@@ -8,7 +8,7 @@ import { Body, Button, Chip } from './ui';
 import { Avatar } from './avatar';
 
 type Review = { user_id: string; body: string; is_public: boolean; updated_at: string; likes: number; comments: number; liked: boolean; featured: string | null };
-type Comment = { id: string; parent_id: string | null; user_id: string; body: string | null; hidden: boolean; created_at: string; likes: number; liked: boolean; mine: boolean };
+type Comment = { id: string; parent_id: string | null; user_id: string | null; body: string | null; alias?: string | null; hidden: boolean; created_at: string; likes: number; liked: boolean; mine: boolean };
 type Who = Record<string, { name: string; username: string; avatar_path: string | null; display_name: string | null }>;
 
 export const ago = (iso: string) => {
@@ -37,6 +37,7 @@ export function CourseReviews({ courseId, uid, open: openParam, refreshKey }: { 
   const [list, setList] = useState<Review[]>([]);
   const [who, setWho] = useState<Who>({});
   const [sort, setSort] = useState<'top' | 'new'>('top');
+  const [anon, setAnon] = useState(false);
   const [open, setOpen] = useState<string | null>(openParam ?? null);
   const load = useCallback(async () => {
     let rows: Review[];
@@ -117,12 +118,13 @@ export function Thread({ courseId, reviewUser, uid, onChange }: { courseId: stri
   const [err, setErr] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);  // "report:id" / "delete:id", tapped once
   const [sort, setSort] = useState<'top' | 'new'>('top');
+  const [anon, setAnon] = useState(false);
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('review_thread', { p_review_user: reviewUser, p_course: courseId });
     if (error) { setRows([]); setErr("Comments aren't switched on yet."); return; }
     const list = (data ?? []) as Comment[];
     setRows(list);
-    setWho(w => { names(list.map(x => x.user_id), w).then(setWho); return w; });
+    setWho(w => { names(list.map(x => x.user_id).filter((x): x is string => !!x), w).then(setWho); return w; });
   }, [courseId, reviewUser]);
   useEffect(() => { load(); }, [load]);
 
@@ -140,7 +142,7 @@ export function Thread({ courseId, reviewUser, uid, onChange }: { courseId: stri
     const body = text.trim();
     if (!body) return;
     setBusy(true); setErr('');
-    const { error } = await supabase.rpc('add_comment', { p_review_user: reviewUser, p_course: courseId, p_body: body, p_parent: replyTo?.id ?? null });
+    const { error } = await supabase.rpc('add_comment', { p_review_user: reviewUser, p_course: courseId, p_body: body, p_parent: replyTo?.id ?? null, ...(anon ? { p_anonymous: true } : {}) });
     setBusy(false);
     if (error) return setErr(error.message.includes('slow down') ? 'Too many comments in the last hour. Try again later.' : "Couldn't post that.");
     tap(); setText(''); setReplyTo(null); load(); onChange?.();
@@ -160,11 +162,11 @@ export function Thread({ courseId, reviewUser, uid, onChange }: { courseId: stri
   };
 
   const one = (m: Comment, reply: boolean) => {
-    const name = m.mine ? 'You' : who[m.user_id]?.name ?? 'A golfer';
+    const name = m.alias ? (m.mine ? `${m.alias} (you)` : m.alias) : m.mine ? 'You' : (m.user_id && who[m.user_id]?.name) || 'A golfer';
     return (
       <View key={m.id} style={{ marginLeft: reply ? 18 : 0, paddingLeft: reply ? 10 : 0, borderLeftWidth: reply ? 2 : 0, borderLeftColor: c.line, paddingVertical: 6, gap: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Avatar who={who[m.user_id]} size={22} />
+          <Avatar who={m.alias ? { display_name: m.alias, username: m.alias } : m.user_id ? who[m.user_id] : undefined} size={22} />
           <Body size={14} style={{ flex: 1 }}><Body size={14} style={{ fontWeight: '700' }}>{name}</Body><Body size={13} muted>  {ago(m.created_at)}{m.hidden && m.body ? ' · hidden' : ''}</Body></Body>
         </View>
         {m.body === null
@@ -195,13 +197,19 @@ export function Thread({ courseId, reviewUser, uid, onChange }: { courseId: stri
       {tops.map(({ x, replies }) => <View key={x.id}>{one(x, false)}{replies.map(r => one(r, true))}</View>)}
       {uid ? (
         <View style={{ gap: 6, marginTop: 4 }}>
-          {replyTo ? <Body size={13} muted>Replying to {replyTo.mine ? 'yourself' : who[replyTo.user_id]?.name ?? 'a golfer'} · <Body size={13} style={{ textDecorationLine: 'underline' }} onPress={() => setReplyTo(null)}>cancel</Body></Body> : null}
+          {replyTo ? <Body size={13} muted>Replying to {replyTo.mine ? 'yourself' : replyTo.alias ?? ((replyTo.user_id && who[replyTo.user_id]?.name) || 'a golfer')} · <Body size={13} style={{ textDecorationLine: 'underline' }} onPress={() => setReplyTo(null)}>cancel</Body></Body> : null}
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
             <TextInput value={text} onChangeText={setText} placeholder={replyTo ? 'Write a reply' : 'Add a comment'} placeholderTextColor={c.mut} multiline maxLength={1000}
               submitBehavior="blurAndSubmit" returnKeyType="send" onSubmitEditing={post}
               style={{ flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, color: c.ink, backgroundColor: c.card, maxHeight: 120 }} />
             <Button title="Post" onPress={post} busy={busy} disabled={!text.trim()} style={{ paddingVertical: 10, minHeight: 0 }} />
           </View>
+          <Pressable onPress={() => setAnon(!anon)} accessibilityRole="switch" accessibilityState={{ checked: anon }} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
+            <View style={{ width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: anon ? c.ink : c.mut, backgroundColor: anon ? c.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              {anon ? <Body size={12} style={{ color: c.bg, lineHeight: 14 }}>✓</Body> : null}
+            </View>
+            <Body size={14} muted={!anon}>Post anonymously, under a golf name like "Fairway Heron"</Body>
+          </Pressable>
         </View>
       ) : <Body muted size={14} onPress={() => router.push('/auth')}>Sign in to comment.</Body>}
       {err ? <Body muted size={14}>{err}</Body> : null}

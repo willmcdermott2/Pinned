@@ -262,6 +262,19 @@ begin; set local role anon;
 do $$ begin begin perform * from course_golfer_counts(array['pine-valley']); raise exception 'anon counts'; exception when insufficient_privilege then null; end; end $$;
 commit;
 
+-- Provisional Top 100: signed-in only, every pinned course counts
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+do $$ begin
+  assert (select count(*) from provisional_rankings()) between 1 and 100, 'provisional list';
+  assert (select min(world_rank) from provisional_rankings()) = 1, 'provisional rank 1';
+  assert (select golfers from course_community('pine-valley')) >= 2, 'course community';
+  assert (select count(*) from course_community('no-such-course')) = 0, 'unpinned course';
+end $$;
+commit;
+begin; set local role anon;
+do $$ begin begin perform * from provisional_rankings(); raise exception 'anon provisional'; exception when insufficient_privilege then null; end; end $$;
+commit;
+
 -- Comments, likes, reports and featured reviews
 insert into reviews (user_id, course_id, body) values ('11111111-1111-1111-1111-111111111111','pine-valley','Every hole a test.') on conflict do nothing;
 insert into reviews (user_id, course_id, body, is_public) values ('11111111-1111-1111-1111-111111111111','muirfield','Secret', false) on conflict do nothing;
@@ -287,6 +300,30 @@ do $$ begin
   assert (select count(*) from course_reviews('pine-valley')) = 1, 'course reviews';
 end $$;
 commit;
+-- Anonymous comments: a golf name, the same within one thread, and the author hidden from everyone else
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+do $$ declare x uuid; y uuid; begin
+  x := add_comment('11111111-1111-1111-1111-111111111111','pine-valley','Quietly, I disagree', null, true);
+  y := add_comment('11111111-1111-1111-1111-111111111111','pine-valley','Still do', x, true);
+  assert (select alias from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where id=x) ~ '^[A-Za-z ]+ [A-Za-z]+', 'golf name';
+  assert (select count(distinct alias) from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where id in (x, y)) = 1, 'same name in a thread';
+  assert (select user_id from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where id=x) = auth.uid(), 'author sees own id';
+  assert (select mine from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where id=x), 'author sees mine';
+  begin perform user_id from review_comments limit 1; raise exception 'author column readable'; exception when insufficient_privilege then null; end;
+  begin perform * from comment_aliases; raise exception 'aliases readable'; exception when insufficient_privilege then null; end;
+  perform set_config('test.anon', x::text, false);
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+do $$ begin
+  assert (select user_id from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where id=current_setting('test.anon')::uuid) is null, 'review author cannot see who';
+  assert (select count(*) from my_comment_notices() where alias is not null and user_id is null) >= 1, 'notice is anonymous';
+  assert (select count(*) from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where alias is null and user_id is not null) >= 1, 'named comments still named';
+end $$;
+commit;
+begin; set local role anon;
+do $$ begin assert (select user_id from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where id=current_setting('test.anon')::uuid) is null, 'signed-out cannot see who'; end $$;
+commit;
 do $$ begin
   -- three reports hide; the text is then withheld from others
   perform set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
@@ -302,7 +339,7 @@ select hide_comment(current_setting('test.ca')::uuid, false);
 commit;
 begin; set local role anon; select set_config('request.jwt.claim.sub','',true);
 do $$ begin
-  assert (select count(*) from review_thread('11111111-1111-1111-1111-111111111111','pine-valley')) = 2, 'anon reads thread';
+  assert (select count(*) from review_thread('11111111-1111-1111-1111-111111111111','pine-valley')) = 4, 'anon reads thread (2 named, 2 anonymous)';
   begin perform add_comment('11111111-1111-1111-1111-111111111111','pine-valley','anon'); raise exception 'anon commented'; exception when insufficient_privilege then null; end;
 end $$;
 commit;

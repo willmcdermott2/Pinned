@@ -101,6 +101,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
             <View style={{ flex: 1 }}>
               <Serif size={22}>{session ? nameOf(profile) : 'pinned'}</Serif>
               {session && profile?.display_name ? <Body muted size={13}>@{profile.username}</Body> : null}
+              {session && profile?.home_course ? <Body muted size={13} numberOfLines={1}>{course(profile.home_course).name}</Body> : null}
             </View>
             <Pressable onPress={close} accessibilityLabel="Close menu" hitSlop={12}><Text style={{ fontSize: 24, color: c.mut }}>×</Text></Pressable>
           </View>

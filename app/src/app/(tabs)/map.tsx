@@ -89,7 +89,13 @@ export default function MapScreen() {
   const box = useRef<any>(null);
 
   // The Top 100 (signed-in golfers only), by position.
-  const topRank = useMemo(() => new Map(session && launched ? world.slice(0, 100).map((w, i) => [w.course_id, i + 1] as [string, number]) : []), [world, session, launched]);
+  // Before launch, a provisional list: the same weighting, but any course with a golfer counts.
+  const [provisional, setProvisional] = useState<string[]>([]);
+  useEffect(() => {
+    if (!session || launched) { setProvisional([]); return; }
+    supabase.rpc('provisional_rankings').then(({ data, error }) => setProvisional(error ? [] : ((data ?? []) as { course_id: string }[]).map(r => r.course_id)), () => setProvisional([]));
+  }, [session, launched, mine]);
+  const topRank = useMemo(() => new Map(!session ? [] : (launched ? world.slice(0, 100).map(w => w.course_id) : provisional).map((id, i) => [id, i + 1] as [string, number])), [world, session, launched, provisional]);
   const mineMap = useMemo(() => new Map(mine.map(r => [r.course_id, r])), [mine]);
   const bucketSet = useMemo(() => new Set(bucket), [bucket]);
   const all = useMemo(() => [...courses.values()].filter(x => x.lat != null && x.lon != null).map(co => ({ co, ...project(co.lon!, co.lat!) })), [courses]);
@@ -233,7 +239,7 @@ export default function MapScreen() {
           <Chip label={`All ${all.length.toLocaleString()}`} on={filter === 'all'} onPress={() => setFilter('all')} />
           <Chip label={`Played ${mine.filter(m => course(m.course_id).lat != null).length}`} on={filter === 'played'} onPress={() => setFilter('played')} />
           <Chip label={`Bucket list ${bucket.length}`} on={filter === 'bucket'} onPress={() => setFilter('bucket')} />
-          {topRank.size ? <Chip label="Top 100" on={filter === 'top'} onPress={() => setFilter('top')} /> : null}
+          {topRank.size ? <Chip label={launched ? 'Top 100' : 'Top 100 (provisional)'} on={filter === 'top'} onPress={() => setFilter('top')} /> : null}
           <Chip label={place ? `${place.region ?? place.country} ×` : 'Countries & regions'} on={!!place} onPress={() => (place ? setPlace(null) : setRegionsOpen(true))} />
         </View>
         <View style={{ zIndex: 5 }}>

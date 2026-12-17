@@ -99,6 +99,29 @@ export default function Pin() {
     } catch (e: any) { setErr(`Could not save: ${e?.message ?? e}`); setStep('feel'); }
   }
 
+  // Editing a pinned course without re-ranking: save the review, date, fee and type, leave the ranking alone.
+  async function saveOnly() {
+    if (!co || !uid) return;
+    const f = fee.trim().replace(/^£/, '');
+    if (f && !/^\d{1,4}$/.test(f)) return setErr('Write the green fee as a whole number of pounds, for example 85.');
+    setStep('saving');
+    try {
+      const body = review.trim();
+      const r = body
+        ? await supabase.from('reviews').upsert({ user_id: uid, course_id: co.id, body, is_public: revPublic })
+        : await supabase.from('reviews').delete().eq('user_id', uid).eq('course_id', co.id);
+      if (r.error) throw r.error;
+      const upd: Record<string, unknown> = { played_on: played || null };
+      if (f) upd.green_fee = Number(f);
+      await supabase.from('pins').update(upd).eq('user_id', uid).eq('course_id', co.id);
+      if (played) await supabase.from('rounds').upsert({ user_id: uid, course_id: co.id, played_on: played }, { onConflict: 'user_id,course_id,played_on', ignoreDuplicates: true }).then(() => {}, () => {});
+      if (myType) await supabase.rpc('vote_course_type', { p_course: co.id, p_type: myType }).then(() => {}, () => {});
+      await reload();
+      success();
+      setStep('done');
+    } catch (e: any) { setErr(`Could not save: ${e?.message ?? e}`); setStep('feel'); }
+  }
+
   async function finish(b: Band, pos: number) {
     if (!co || !uid) return;
     setStep('saving');
@@ -171,7 +194,8 @@ export default function Pin() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90} style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       {(() => { const has = mine.some(r => r.course_id === co.id); return <>
-        <Title>{has && (params.again || tagFrom) ? `Another round at ${co.name}` : `How was ${co.name}?`}</Title>
+        <Title>{has && (params.again || tagFrom) ? `Another round at ${co.name}` : has ? co.name : `How was ${co.name}?`}</Title>
+        {has && !(params.again || tagFrom) ? <Body muted>Edit your review, date or green fee and save, or re-rank it if you see it differently now.</Body> : null}
         {has && (params.again || tagFrom) ? <Body muted>Log the round. If you see the course differently now, re-rank it; otherwise keep it where it is.</Body> : null}
       </>; })()}
       <Body muted>{[where(co), co.type !== 'Other' ? co.type : null].filter(Boolean).join(' · ')}</Body>
@@ -204,6 +228,10 @@ export default function Pin() {
       {(params.again || tagFrom) && mine.some(r => r.course_id === co.id) ? <>
         <Button title="Keep my ranking" onPress={keepRanking} />
         <Body muted size={14} style={{ textAlign: 'center' }}>or re-rank it:</Body>
+      </> : null}
+      {!(params.again || tagFrom) && mine.some(r => r.course_id === co.id) ? <>
+        <Button title="Save without re-ranking" onPress={saveOnly} />
+        <Body muted size={14} style={{ textAlign: 'center' }}>or re-rank it with a few head-to-heads:</Body>
       </> : null}
       <View style={{ gap: 10 }}>
         {BANDS.map(b => (
@@ -246,7 +274,7 @@ export default function Pin() {
     );
   }
 
-  if (step === 'saving') return <ScrollView contentContainerStyle={wrap}><Body muted>Pinning {co?.name}…</Body></ScrollView>;
+  if (step === 'saving') return <ScrollView contentContainerStyle={wrap}><Body muted>Saving {co?.name}…</Body></ScrollView>;
 
   const r = mine.find(x => x.course_id === co?.id);
   return (
