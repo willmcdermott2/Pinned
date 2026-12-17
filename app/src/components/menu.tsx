@@ -1,10 +1,11 @@
 import { router, type Href } from 'expo-router';
-import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Notice } from '../lib/social';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
-import { useColors } from '../lib/theme';
+import { setThemePref, useColors, useThemePref, type ThemePref } from '../lib/theme';
 import { nameOf } from '../lib/types';
 import { Body, Logo, Serif } from './ui';
 
@@ -37,60 +38,96 @@ const ago = (iso: string) => {
 export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const { session, profile, social, unread, markSeen, course } = useStore();
-  const go = (href: Href) => { onClose(); router.push(href); };
-  const close = () => { markSeen(); onClose(); };
+  const W = Math.min(330, width * 0.86);
+  const theme = useThemePref();
+  const x = useRef(new Animated.Value(-W)).current;
+  const [shown, setShown] = useState(open);
 
-  const shortcuts: [string, Href, string?][] = session ? [
-    ['Pin a course', '/pin'],
-    ['Add a photo', '/add-photo'],
-    ['Friends', '/friends', social.incoming.length ? String(social.incoming.length) : undefined],
-    ['My profile', '/profile'],
-    ['Photos', '/photos'],
+  useEffect(() => {
+    if (open) { setShown(true); Animated.timing(x, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start(); }
+    else Animated.timing(x, { toValue: -W, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start(() => setShown(false));
+  }, [open, W, x]);
+
+  const close = () => { markSeen(); onClose(); };
+  const go = (href: Href) => { close(); router.push(href); };
+  const fade = x.interpolate({ inputRange: [-W, 0], outputRange: [0, 1] });
+
+  const nav: [string, Href, string?][] = session ? [
+    ['My courses', '/'],
+    ['Top 100', '/world'],
     ['Map', '/map'],
-  ] : [['Sign in', '/auth'], ['Create an account', '/auth?mode=signup'], ['Map', '/map'], ['Photos', '/photos']];
+    ['Hidden gems', '/gems'],
+    ['Friends', '/friends', social.incoming.length ? String(social.incoming.length) : undefined],
+    ['Photos', '/photos'],
+    ['My profile', '/profile'],
+  ] : [['My courses', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Photos', '/photos']];
+
+  const Row = ({ label, onPress, badge, strong }: { label: string; onPress: () => void; badge?: string; strong?: boolean }) => (
+    <Pressable onPress={onPress} accessibilityRole="button"
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.bg : 'transparent' })}>
+      <Text style={{ color: c.ink, fontSize: 17, fontWeight: strong ? '600' : '400' }}>{label}</Text>
+      {badge ? <View style={{ backgroundColor: c.meh, borderRadius: 10, minWidth: 20, height: 20, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{badge}</Text></View> : null}
+    </Pressable>
+  );
 
   return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
-      <Pressable onPress={close} accessibilityLabel="Close menu" style={{ flex: 1, backgroundColor: 'rgba(20,20,18,0.18)' }}>
-        <Pressable onPress={() => {}} style={{ position: 'absolute', top: insets.top + 12, left: 12, width: Math.min(360, width - 24), maxHeight: height - insets.top - 40,
-          backgroundColor: c.card, borderRadius: 22, borderWidth: 1, borderColor: c.line, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 24, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
-          <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Logo size={30} />
-              <View style={{ flex: 1 }}>
-                <Serif size={20}>{session ? nameOf(profile) : 'pinned'}</Serif>
-                {session && profile?.display_name ? <Body muted size={13}>@{profile.username}</Body> : null}
-              </View>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={close}>
+      <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,20,18,0.28)', opacity: fade }}>
+        <Pressable onPress={close} accessibilityLabel="Close menu" style={{ flex: 1 }} />
+      </Animated.View>
+      <Animated.View accessibilityViewIsModal style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: W, backgroundColor: c.card, transform: [{ translateX: x }],
+        borderRightWidth: 1, borderRightColor: c.line, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 24, shadowOffset: { width: 6, height: 0 }, elevation: 12 }}>
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 18, paddingBottom: insets.bottom + 24, paddingHorizontal: 14, gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, marginBottom: 14 }}>
+            <Logo size={34} />
+            <View style={{ flex: 1 }}>
+              <Serif size={22}>{session ? nameOf(profile) : 'pinned'}</Serif>
+              {session && profile?.display_name ? <Body muted size={13}>@{profile.username}</Body> : null}
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {shortcuts.map(([label, href, badge]) => (
-                <Pressable key={label} onPress={() => go(href)} accessibilityRole="button"
-                  style={({ pressed }) => ({ flexBasis: '47%', flexGrow: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.bg, opacity: pressed ? 0.7 : 1 })}>
-                  <Text style={{ color: c.ink, fontSize: 15, fontWeight: '500' }}>{label}</Text>
-                  {badge ? <View style={{ backgroundColor: c.meh, borderRadius: 9, minWidth: 18, height: 18, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{badge}</Text></View> : null}
-                </Pressable>
-              ))}
-            </View>
-            {session ? <>
-              <Serif size={18} style={{ marginTop: 4 }}>Notifications{unread ? ` · ${unread} new` : ''}</Serif>
-              {social.notices.length ? social.notices.slice(0, 12).map(n => (
-                <Pressable key={n.key} accessibilityRole="button"
-                  onPress={() => go(n.kind === 'pinned' ? `/course/${n.courseId}` : n.kind === 'request' ? '/friends' : `/golfer/${n.who.username}`)}
-                  style={({ pressed }) => ({ flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.line, opacity: pressed ? 0.7 : 1 })}>
-                  <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 8, backgroundColor: n.at > '' && unread && social.notices.indexOf(n) < unread ? c.meh : 'transparent' }} />
-                  <Body size={14} style={{ flex: 1 }}>{noticeText(n, id => course(id).name)}</Body>
-                  <Body muted size={12}>{ago(n.at)}</Body>
-                </Pressable>
-              )) : <Body muted size={14}>Nothing yet. Friend requests, and courses your friends pin, show up here.</Body>}
-              <Pressable onPress={() => { onClose(); supabase.auth.signOut(); }} accessibilityRole="button" style={{ paddingVertical: 6 }}>
-                <Text style={{ color: c.mut, fontSize: 14 }}>Sign out</Text>
+            <Pressable onPress={close} accessibilityLabel="Close menu" hitSlop={12}><Text style={{ fontSize: 24, color: c.mut }}>×</Text></Pressable>
+          </View>
+          {session ? <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 4, marginBottom: 10 }}>
+            <Pressable onPress={() => go('/pin')} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 999, backgroundColor: c.accent, opacity: pressed ? 0.8 : 1 })}>
+              <Text style={{ color: c.onAccent, fontWeight: '600', fontSize: 15 }}>Pin a course</Text>
+            </Pressable>
+            <Pressable onPress={() => go('/add-photo')} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ color: c.ink, fontWeight: '600', fontSize: 15 }}>Add a photo</Text>
+            </Pressable>
+          </View> : null}
+          {nav.map(([label, href, badge]) => <Row key={label} label={label} badge={badge} onPress={() => go(href)} />)}
+          {session ? <>
+            <View style={{ height: 1, backgroundColor: c.line, marginVertical: 12 }} />
+            <Serif size={18} style={{ paddingHorizontal: 12, marginBottom: 4 }}>Notifications{unread ? ` · ${unread} new` : ''}</Serif>
+            {social.notices.length ? social.notices.slice(0, 15).map((n, i) => (
+              <Pressable key={n.key} accessibilityRole="button"
+                onPress={() => go(n.kind === 'pinned' ? `/course/${n.courseId}` : n.kind === 'request' ? '/friends' : `/golfer/${n.who.username}`)}
+                style={({ pressed }) => ({ flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.bg : 'transparent' })}>
+                <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 8, backgroundColor: i < unread ? c.meh : 'transparent' }} />
+                <Body size={14} style={{ flex: 1 }}>{noticeText(n, id => course(id).name)}</Body>
+                <Body muted size={12}>{ago(n.at)}</Body>
               </Pressable>
-            </> : null}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
+            )) : <Body muted size={14} style={{ paddingHorizontal: 12 }}>Nothing yet. Friend requests, and courses your friends pin, show up here.</Body>}
+            <View style={{ height: 1, backgroundColor: c.line, marginVertical: 12 }} />
+            <Row label="Sign out" onPress={() => { close(); supabase.auth.signOut(); }} />
+          </> : <>
+            <View style={{ height: 1, backgroundColor: c.line, marginVertical: 12 }} />
+            <Row label="Sign in" strong onPress={() => go('/auth')} />
+            <Row label="Create an account" onPress={() => go('/auth?mode=signup')} />
+          </>}
+          <View style={{ height: 1, backgroundColor: c.line, marginVertical: 12 }} />
+          <Body muted size={13} style={{ paddingHorizontal: 12, marginBottom: 6 }}>Appearance</Body>
+          <View style={{ flexDirection: 'row', marginHorizontal: 8, borderRadius: 999, borderWidth: 1, borderColor: c.line, padding: 3 }}>
+            {(['light', 'system', 'dark'] as ThemePref[]).map(t => (
+              <Pressable key={t} onPress={() => setThemePref(t)} accessibilityRole="button" accessibilityState={{ selected: theme === t }}
+                style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 999, backgroundColor: theme === t ? c.accent : 'transparent' }}>
+                <Text style={{ color: theme === t ? c.onAccent : c.ink, fontSize: 14, fontWeight: '500' }}>{t === 'system' ? 'Auto' : t === 'light' ? 'Light' : 'Dark'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      </Animated.View>
     </Modal>
   );
 }

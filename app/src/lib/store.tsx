@@ -25,7 +25,7 @@ type Store = {
   markSeen: () => void;
 };
 // The API returns at most 1000 rows a request, so courses come in pages.
-const BASE = 'id,name,place,country,type,booking_url';
+const BASE = 'id,name,place,country,type,booking_url,verified';
 async function loadCourses(): Promise<{ data: Course[] | null; error: any }> {
   const page = (cols: string, i: number) => supabase.from('courses').select(cols).order('id').range(i * 1000, i * 1000 + 999);
   let cols = `${BASE},lat,lon,holes,website`;

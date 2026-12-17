@@ -1,11 +1,13 @@
-import { router } from 'expo-router';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Header } from '../../components/screen';
 import { Body, Button, Chip, Pill, Serif } from '../../components/ui';
 import { useStore } from '../../lib/store';
+import { FEATURED_RANK } from '../../lib/featured';
+import { supabase } from '../../lib/supabase';
 import { bandColor, serif, useColors, type Colors } from '../../lib/theme';
 import { f1, plural, where, type Course, type PinScore } from '../../lib/types';
 import { COAST, MAP_H, MAP_W, project } from '../../lib/ukmap';
@@ -32,7 +34,12 @@ const Dots = memo(function Dots({ dots, r, c, mine, bucket, sel }: { dots: Dot[]
 
 export default function MapScreen() {
   const c = useColors();
-  const { courses, mine, bucket, course, session, toggleBucket } = useStore();
+  const { courses, mine, bucket, course, session, toggleBucket, world, launched, social } = useStore();
+  const [gems, setGems] = useState<Map<string, number>>(new Map());
+  useFocusEffect(useCallback(() => {
+    supabase.from('hidden_gems').select('course_id,score').limit(2000)
+      .then(({ data }) => setGems(new Map(((data ?? []) as { course_id: string; score: number }[]).map(g => [g.course_id, Number(g.score)]))), () => {});
+  }, []));
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -44,7 +51,16 @@ export default function MapScreen() {
   const mineMap = useMemo(() => new Map(mine.map(r => [r.course_id, r])), [mine]);
   const bucketSet = useMemo(() => new Set(bucket), [bucket]);
   const all = useMemo(() => [...courses.values()].filter(x => x.lat != null && x.lon != null).map(co => ({ co, ...project(co.lon!, co.lat!) })), [courses]);
-  const dots = useMemo(() => filter === 'played' ? all.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? all.filter(d => bucketSet.has(d.co.id)) : all, [all, filter, mineMap, bucketSet]);
+  const filtered = useMemo(() => filter === 'played' ? all.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? all.filter(d => bucketSet.has(d.co.id)) : all, [all, filter, mineMap, bucketSet]);
+
+  // How notable each course is, so a zoomed-out map shows only the best. Community rankings win once they exist;
+  // until then a hand-picked list of the best-known GB&I courses leads (lib/featured.ts). Your own pins and bucket list always show.
+  const worldTop = useMemo(() => new Map((launched ? world.slice(0, 100) : []).map((w, i) => [w.course_id, 100 - i])), [world, launched]);
+  const always = useMemo(() => new Set([...mineMap.keys(), ...bucketSet]), [mineMap, bucketSet]);
+  const priority = useCallback((co: Course) =>
+    (always.has(co.id) ? 10000 : 0) + (worldTop.get(co.id) ?? 0) * 10 + (gems.get(co.id) ?? 0) * 40 + (FEATURED_RANK.has(co.id) ? 300 + FEATURED_RANK.get(co.id)! : 0) + (co.holes && co.holes >= 18 ? 1 : 0),
+  [always, worldTop, gems]);
+
 
   // map units per screen pixel at zoom 1: the whole map fits the box
   const fit = size.w && size.h ? Math.max(MAP_W / size.w, MAP_H / size.h) : 1;
@@ -53,7 +69,7 @@ export default function MapScreen() {
   const vb = `${view.cx - vw / 2} ${view.cy - vh / 2} ${vw} ${vh}`;
   const viewRef = useRef(view); viewRef.current = view;
   const uppRef = useRef(upp); uppRef.current = upp;
-  const dotsRef = useRef(dots); dotsRef.current = dots;
+  const dotsRef = useRef<Dot[]>([]);
 
   const zoomTo = (z: number, cx?: number, cy?: number) => {
     const nz = Math.min(MAX_ZOOM, Math.max(1, z));
@@ -106,6 +122,27 @@ export default function MapScreen() {
   }, [q, all]);
   const goTo = (d: Dot) => { setQ(''); setSel(d.co.id); zoomTo(12, d.x, d.y); };
 
+  // Level of detail: zoomed out, the top courses plus the best course in each patch of map; zoom in for more,
+  // and from about 6x every course. Patches are fixed squares on the map so panning doesn't reshuffle them.
+  const level = Math.max(0, Math.floor(Math.log2(dotZoom)));
+  const dots = useMemo(() => {
+    if (filter !== 'all' || level >= 3) return filtered;
+    const cell = level === 0 ? 70 : level === 1 ? 30 : 14; // map units: roughly 0.7, 0.35 and 0.2 degrees of latitude
+    const best = new Map<string, Dot>();
+    const keep: Dot[] = [];
+    for (const d of filtered) {
+      const p = priority(d.co);
+      if (p >= 300) { keep.push(d); continue; }
+      const k = `${Math.floor(d.x / cell)}:${Math.floor(d.y / cell)}`;
+      const b = best.get(k);
+      if (!b || p > priority(b.co) || (p === priority(b.co) && d.co.id < b.co.id)) best.set(k, d);
+    }
+    if (level === 0) return [...keep, ...[...best.values()].filter(d => priority(d.co) > 1)]; // only courses golfers rate
+    return [...keep, ...best.values()];
+  }, [filtered, level, filter, priority]);
+  dotsRef.current = dots;
+  const hiddenCount = filtered.length - dots.length;
+
   const s = sel ? course(sel) : null;
   const sp = s ? mineMap.get(s.id) : undefined;
   const r = 2.6 * fit / dotZoom * Math.min(1, 0.65 + 0.12 * dotZoom); // a little smaller when the whole country is in view
@@ -150,6 +187,7 @@ export default function MapScreen() {
           ))}
         </View>
         <Text pointerEvents="none" style={{ position: 'absolute', left: 12, top: 10, fontSize: 11, color: c.mut }}>Courses © OpenStreetMap contributors</Text>
+        {hiddenCount > 0 && !s ? <Text pointerEvents="none" style={{ position: 'absolute', left: 12, bottom: 12, fontSize: 13, color: c.mut, backgroundColor: c.bg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: 'hidden' }}>Showing {dots.length.toLocaleString()} of {filtered.length.toLocaleString()} · zoom in for more</Text> : null}
         {s ? (
           <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: c.bg, borderRadius: 18, padding: 16, gap: 8, borderWidth: 1, borderColor: c.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>

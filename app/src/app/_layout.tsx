@@ -3,15 +3,16 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { StoreProvider } from '../lib/store';
-import { useColors } from '../lib/theme';
+import { useColors, useScheme } from '../lib/theme';
 
 export default function Root() {
   const [loaded] = useFonts({ Newsreader_400Regular, Newsreader_500Medium, Newsreader_400Regular_Italic });
   const c = useColors();
+  const scheme = useScheme();
   if (!loaded) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
   return (
     <StoreProvider>
-      <StatusBar style="auto" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShadowVisible: false, headerStyle: { backgroundColor: c.bg }, headerTintColor: c.ink, headerTitleStyle: { fontFamily: 'Newsreader_500Medium' }, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="auth" options={{ presentation: 'modal', title: '' }} />
