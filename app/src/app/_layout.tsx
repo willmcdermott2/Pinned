@@ -17,6 +17,7 @@ export default function Root() {
         <Stack.Screen name="auth" options={{ presentation: 'modal', title: '' }} />
         <Stack.Screen name="pin" options={{ presentation: 'modal', title: 'Pin a course' }} />
         <Stack.Screen name="course/[id]" options={{ title: '' }} />
+        <Stack.Screen name="add-photo" options={{ presentation: 'modal', title: 'Add a photo' }} />
       </Stack>
     </StoreProvider>
   );

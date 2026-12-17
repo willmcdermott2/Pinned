@@ -1,7 +1,9 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
+import { PhotoGrid } from '../../components/photos';
 import { Body, Button, Card, Pill, Serif, Title } from '../../components/ui';
+import { deletePhoto, listPhotos, type Photo } from '../../lib/photos';
 import { useStore } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
 import { serif, useColors } from '../../lib/theme';
@@ -20,6 +22,9 @@ export default function CourseScreen() {
   const wr = wi >= 0 ? world[wi] : null;
   const [reviews, setReviews] = useState<Review[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const loadPhotos = useCallback(() => { listPhotos({ courseId: id, limit: 40 }).then(setPhotos).catch(() => setPhotos([])); }, [id]);
+  useFocusEffect(useCallback(() => { loadPhotos(); }, [loadPhotos]));
 
   useEffect(() => {
     (async () => {
@@ -77,6 +82,11 @@ export default function CourseScreen() {
           <Body style={{ fontFamily: serif, fontSize: 17 }}>{r.body}</Body>
         </View>
       )) : <Body muted>No reviews yet.</Body>}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+        <Serif size={22} style={{ flexGrow: 1 }}>Photos</Serif>
+        <Button kind="ghost" title="Add a photo" onPress={() => router.push(uid ? { pathname: '/add-photo', params: { course: id } } : '/auth')} />
+      </View>
+      {photos.length ? <PhotoGrid photos={photos} showCourse={false} onDelete={p => deletePhoto(p).then(loadPhotos)} /> : <Body muted>No photos of this course yet.</Body>}
     </ScrollView>
   );
 }
