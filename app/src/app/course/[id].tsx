@@ -105,8 +105,8 @@ export default function CourseScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{TYPES.map(t => <Chip key={t} label={t} on={(myVote ?? null) === t} onPress={() => vote(t)} />)}</View>
       </View> : null}
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Card style={{ flex: 1, padding: 16 }}><Body style={{ fontFamily: serif, fontSize: 26 }}>{mr ? `#${mr.rank} · ${f1(mr.score)}` : 'Not pinned'}</Body><Body muted size={14}>your list</Body></Card>
-        {launched && uid && <Card style={{ flex: 1, padding: 16 }}><Body style={{ fontFamily: serif, fontSize: 26 }}>{wr ? `#${wi + 1} · ${f1(wr.score)}` : 'Unranked'}</Body><Body muted size={14}>Top 100{wr ? `, ${plural(wr.golfers, 'golfer')}` : ''}</Body></Card>}
+        <Card style={{ flex: 1, padding: 16 }}><Body numberOfLines={1} style={{ fontFamily: serif, fontSize: 26, lineHeight: 34, paddingTop: 2 }}>{mr ? `#${mr.rank} · ${f1(mr.score)}` : 'Not pinned'}</Body><Body muted size={14}>your list</Body></Card>
+        {launched && uid && <Card style={{ flex: 1, padding: 16 }}><Body numberOfLines={1} style={{ fontFamily: serif, fontSize: 26, lineHeight: 34, paddingTop: 2 }}>{wr ? `#${wi + 1} · ${f1(wr.score)}` : 'Unranked'}</Body><Body muted size={14}>Top 100{wr ? `, ${plural(wr.golfers, 'golfer')}` : ''}</Body></Card>}
       </View>
       {book ? <Button title="Book a tee time" onPress={openBooking} /> : <Body muted size={14}>Visitor booking for {co.name} isn't linked yet.</Body>}
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>

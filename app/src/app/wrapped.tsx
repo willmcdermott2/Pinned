@@ -30,6 +30,7 @@ export default function Wrapped() {
   const [year, setYear] = useState<number>(Number(params.year) || years[0] || new Date().getFullYear());
   const [photos, setPhotos] = useState(0);
   const wopen = useWrappedOpen();
+  const [golfers, setGolfers] = useState<Map<string, number> | null>(null);
   const [share, setShare] = useState(false);
   useEffect(() => { if (!years.includes(year) && years.length) setYear(years[0]); }, [years]);
   useEffect(() => {
@@ -50,6 +51,22 @@ export default function Wrapped() {
     const first = ps.filter(p => p.played_on).sort((a, b) => a.played_on!.localeCompare(b.played_on!))[0];
     return { ps, cos, types, regions, months, north, first, best: cos[0], avg: ps.length ? ps.reduce((s, p) => s + Number(p.score), 0) / ps.length : 0 };
   }, [mine, year, course, rounds]);
+
+  // How many golfers on pinned have played each of this year's courses, for the "Uncovered gem".
+  useEffect(() => {
+    const ids = w.ps.map(p => p.course_id).slice(0, 200);
+    if (!session || !ids.length) { setGolfers(null); return; }
+    supabase.rpc('course_golfer_counts', { p_ids: ids }).then(({ data, error }) =>
+      setGolfers(error ? null : new Map(((data ?? []) as { course_id: string; golfers: number }[]).map(r => [r.course_id, r.golfers]))), () => setGolfers(null));
+  }, [session, w.ps]);
+  // Your uncovered gem: a course you loved (6.8+) this year that the fewest golfers on pinned have played.
+  const gem = useMemo(() => {
+    if (!golfers || w.ps.length < 2) return null;
+    const loved = w.cos.filter(x => Number(x.p.score) >= 6.8 && x.co.id !== w.best?.co.id)
+      .map(x => ({ ...x, n: golfers.get(x.co.id) ?? 1 }))
+      .sort((a, b) => a.n - b.n || Number(b.p.score) - Number(a.p.score));
+    return loved[0] && loved[0].n <= 25 ? loved[0] : null;
+  }, [golfers, w]);
 
   if (!session) return <View style={{ padding: 24 }}><Body muted>Sign in to see your Wrapped.</Body></View>;
   if (!wopen.open) return <View style={{ padding: 24, gap: 8 }}><Title size={30}>Wrapped is resting</Title><Body muted>Your year in golf opens on {Number(wopen.from.slice(3))} {MONTHS[Number(wopen.from.slice(0, 2)) - 1]} and stays until New Year's Eve.</Body></View>;
@@ -96,6 +113,10 @@ export default function Wrapped() {
               </View>
             ))}
           </View>
+        </Slide> : null}
+        {gem ? <Slide i={2} kicker="Your uncovered gem">
+          <Text style={{ fontFamily: serif, fontSize: 30, lineHeight: 34, color: c.ink, textAlign: 'center' }}>{gem.co.name}</Text>
+          <Body muted style={{ textAlign: 'center' }}>{f1(gem.p.score)} out of 10 from you. {gem.n <= 1 ? "You're the only golfer on pinned to have played it." : `Only ${gem.n} golfers on pinned have played it.`}</Body>
         </Slide> : null}
         {w.types.length ? <Slide i={3} kicker="You were drawn to"><Big n={w.types[0][0]} label={`${plural(w.types[0][1], 'course')} this year`} /></Slide> : null}
         {w.regions.length ? <Slide i={4} kicker="You played golf in">

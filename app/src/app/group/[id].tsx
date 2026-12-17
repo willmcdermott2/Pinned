@@ -5,7 +5,7 @@ import { NotPlayed, TripsAndPolls } from '../../components/grouptrips';
 import { CourseRow } from '../../components/rows';
 import { SkeletonRows } from '../../components/skeleton';
 import { Body, Button, Card, Chip, Serif, Title } from '../../components/ui';
-import { joinPublic, type Group, type GroupRow } from '../../lib/groups';
+import { joinPublic, showCode, type Group, type GroupRow } from '../../lib/groups';
 import { useStore } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
 import { bandColor, serif, useColors } from '../../lib/theme';
@@ -64,7 +64,7 @@ export default function GroupPage() {
 
   const invite = async () => {
     const link = `${Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : SITE}/join/${code}`;
-    const message = `Join ${g.name} on pinned and see our society's own course ranking. Code ${code}: ${link}`;
+    const message = `Join ${g.name} on pinned and see our society's own course ranking. Code ${showCode(code)}: ${link}`;
     try {
       if (Platform.OS === 'web') {
         const nav: any = navigator;
@@ -96,7 +96,7 @@ export default function GroupPage() {
       </View>
       {isMember ? (
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          {code ? <Button title={`Invite · code ${code}`} onPress={invite} /> : null}
+          {code ? <Button title={`Invite · code ${showCode(code)}`} onPress={invite} /> : null}
           <Button kind="ghost" title={isOwner ? (sure ? 'Tap again to delete the group' : 'Delete group') : 'Leave group'} onPress={leave} />
         </View>
       ) : uid && !g.is_private ? <Button title="Join this group" onPress={async () => { await joinPublic(g.id); load(); }} />

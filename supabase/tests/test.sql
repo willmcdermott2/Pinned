@@ -214,7 +214,7 @@ insert into g_ids select 'priv', create_group('Tuesday Society', 'Weekly roll-up
 insert into g_ids select 'pub', create_group('Links Lovers', null, false);
 do $$ begin
   assert (select count(*) from group_members where user_id = auth.uid()) = 2, 'owner is a member';
-  assert group_code((select id from g_ids where k='priv')) ~ '^[0-9A-F]{6}$', 'member sees code';
+  assert group_code((select id from g_ids where k='priv')) ~ '^[A-HJKMNP-Z2-9]{10}$', 'member sees a 10-character code';
   assert (select count(*) from group_ranking((select id from g_ids where k='priv'))) >= 1, 'ranking from my pins';
   begin perform join_code from groups; raise exception 'code column readable'; exception when insufficient_privilege then null; end;
 end $$;
@@ -236,13 +236,30 @@ do $$ declare code text; begin
 end $$;
 begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
 do $$ begin
-  perform join_group(lower(current_setting('test.code')));
+  perform join_group(lower(substr(current_setting('test.code'),1,5) || '-' || substr(current_setting('test.code'),6)));
   assert (select members from group_ranking((select id from g_ids where k='priv')) limit 1) = 2, 'two members';
   assert (select golfers from group_ranking((select id from g_ids where k='priv')) where course_id='pine-valley') = 2, 'both played pine valley';
   begin update groups set name='hacked'; exception when insufficient_privilege then null; end;
 end $$;
 delete from group_members where user_id = auth.uid() and group_id = (select id from g_ids where k='priv');
+-- wrong codes return null, are counted, and the 11th try in an hour is refused
+do $$ begin
+  for i in 1..10 loop assert join_group('WRONG' || i) is null, 'wrong code gives null'; end loop;
+  begin perform join_group(current_setting('test.code')); raise exception 'no cap on guesses'; exception when sqlstate '54000' then null; end;
+  begin perform * from group_join_attempts; raise exception 'attempts readable'; exception when insufficient_privilege then null; end;
+end $$;
 do $$ begin assert not public.is_group_member((select id from g_ids where k='priv'), auth.uid()), 'left group'; end $$;
+commit;
+
+-- Wrapped's golfer counts: signed-in only
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+do $$ begin
+  assert (select golfers from course_golfer_counts(array['pine-valley']) where course_id='pine-valley') >= 2, 'golfer count';
+  begin perform new_group_code(); raise exception 'code maker callable'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+begin; set local role anon;
+do $$ begin begin perform * from course_golfer_counts(array['pine-valley']); raise exception 'anon counts'; exception when insufficient_privilege then null; end; end $$;
 commit;
 
 -- Comments, likes, reports and featured reviews

@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Intro } from '../components/intro';
+import { Welcome } from '../components/welcome';
 import { StoreProvider } from '../lib/store';
 import { useColors, useScheme } from '../lib/theme';
 
@@ -30,6 +31,7 @@ export default function Root() {
         <Stack.Screen name="wrapped" options={{ presentation: 'modal', title: 'Wrapped' }} />
         <Stack.Screen name="feed" options={{ title: 'Friends feed', headerBackTitle: 'Back' }} />
       </Stack>
+      <Welcome active={!intro} />
     </StoreProvider> : null}
     {intro ? <Intro fontsReady={loaded} onDone={() => setIntro(false)} /> : null}
     </View>

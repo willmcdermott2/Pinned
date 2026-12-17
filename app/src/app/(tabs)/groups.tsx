@@ -4,7 +4,7 @@ import { Pressable, Switch, TextInput, View } from 'react-native';
 import { Screen } from '../../components/screen';
 import { SkeletonRows } from '../../components/skeleton';
 import { Body, Button, Card, Field, Serif, Title } from '../../components/ui';
-import { createGroup, findGroups, joinByCode, joinPublic, myGroups, type Group } from '../../lib/groups';
+import { createGroup, findGroups, joinByCode, joinPublic, myGroups, cleanCode, showCode, type Group } from '../../lib/groups';
 import { useStore } from '../../lib/store';
 import { useColors } from '../../lib/theme';
 import { plural } from '../../lib/types';
@@ -65,9 +65,9 @@ export default function Groups() {
       <Card style={{ gap: 10 }}>
         <Serif size={21}>Join a group</Serif>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TextInput value={code} onChangeText={t => setCode(t.toUpperCase())} placeholder="6-letter code" placeholderTextColor={c.mut} autoCapitalize="characters" autoCorrect={false} maxLength={6}
-            accessibilityLabel="Group code" style={{ flex: 1, minHeight: 48, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 14, fontSize: 18, letterSpacing: 3, color: c.ink, backgroundColor: c.bg }} />
-          <Button title="Join" disabled={code.length < 6} busy={busy} onPress={() => go(() => joinByCode(code))} />
+          <TextInput value={code} onChangeText={t => setCode(showCode(t))} placeholder="10-character code" placeholderTextColor={c.mut} autoCapitalize="characters" autoCorrect={false} maxLength={11}
+            accessibilityLabel="Group code" style={{ flex: 1, minHeight: 48, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 14, fontSize: 18, letterSpacing: 2, color: c.ink, backgroundColor: c.bg }} />
+          <Button title="Join" disabled={cleanCode(code).length < 6} busy={busy} onPress={() => go(() => joinByCode(code))} />
         </View>
         <TextInput value={q} onChangeText={setQ} placeholder="Or find a public group by name" placeholderTextColor={c.mut} accessibilityLabel="Find a public group"
           style={{ minHeight: 46, borderWidth: 1, borderColor: c.line, borderRadius: 999, paddingHorizontal: 18, fontSize: 16, color: c.ink, backgroundColor: c.bg }} />

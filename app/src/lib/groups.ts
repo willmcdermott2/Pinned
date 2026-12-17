@@ -30,7 +30,9 @@ export const createGroup = async (name: string, description: string, isPrivate: 
 };
 export const joinByCode = async (code: string) => {
   const { data, error } = await supabase.rpc('join_group', { p_code: code });
-  if (error) throw new Error(error.code === 'P0002' ? 'No group has that code. Check it and try again.' : error.message);
+  if (error) throw new Error(error.code === 'P0002' ? 'No group has that code. Check it and try again.'
+    : error.code === '54000' ? 'Too many wrong codes. Try again in an hour.' : error.message);
+  if (!data) throw new Error('No group has that code. Check it and try again.');
   return data as string;
 };
 export const joinPublic = async (id: string) => {
@@ -38,3 +40,7 @@ export const joinPublic = async (id: string) => {
   if (error) throw error;
   return data as string;
 };
+
+// Codes are 10 characters, shown as ABCDE-FGHJK so they are easy to read out.
+export const cleanCode = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+export const showCode = (code: string | null) => { const s = cleanCode(code ?? ''); return s.length > 5 ? `${s.slice(0, 5)}-${s.slice(5)}` : s; };

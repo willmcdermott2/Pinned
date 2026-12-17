@@ -5,7 +5,6 @@ import { FriendsFeed } from '../../components/feed';
 import { TravelStats } from '../../components/travel';
 import { Recommendations, TagPrompts, WrappedPrompt } from '../../components/homecards';
 import { CardFrame, CardRows, ShareSheet } from '../../components/sharecard';
-import { CourseRow } from '../../components/rows';
 import { Screen } from '../../components/screen';
 import { SkeletonRows } from '../../components/skeleton';
 import { Body, Button, Card, Chip, Pill, Score, Serif, Title } from '../../components/ui';
@@ -19,6 +18,7 @@ export default function MyCourses() {
   const [share, setShare] = useState(false);
   const [type, setType] = useState('All');
   const [refreshing, setRefreshing] = useState(false);
+  const [allBucket, setAllBucket] = useState(false);
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
 
   if (!session) return (
@@ -73,9 +73,9 @@ export default function MyCourses() {
         <Title size={30}>{type === 'All' ? 'My courses' : `${type} courses`}</Title>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <Body muted>{rows.length} pinned</Body>
-          <View style={{ flexDirection: 'row', gap: 16 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 }}>
             <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push({ pathname: '/photos', params: { who: 'mine' } })}>My gallery</Body>
-            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/onboard')}>Add several at once</Body>
+            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/onboard')}>Add several</Body>
             <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => setShare(true)}>Share my top 10</Body>
           </View>
         </View>
@@ -111,9 +111,18 @@ export default function MyCourses() {
         <Body muted size={14}>Your {best.t.toLowerCase()} courses score highest on average ({f1(best.avg)}).</Body>
       </Card>
       {bucket.length ? <Card style={{ gap: 4 }}>
-        <Serif size={21}>Bucket list</Serif>
-        <Body muted size={14}>Courses you want to play. Add more from any course page.</Body>
-        {bucket.map(id => <CourseRow key={id} co={course(id)} />)}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <Serif size={19}>Bucket list</Serif>
+          <Body muted size={13}>{bucket.length} to play</Body>
+        </View>
+        {(allBucket ? bucket : bucket.slice(0, 5)).map(id => { const co = course(id); return (
+          <Pressable key={id} onPress={() => router.push(`/course/${id}`)} accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+            <Body size={15} numberOfLines={1} style={{ flex: 1, fontFamily: serif }}>{co.name}</Body>
+            <Body muted size={12} numberOfLines={1} style={{ maxWidth: '45%' }}>{where(co)}</Body>
+          </Pressable>); })}
+        {bucket.length > 5 ? <Body muted size={13} style={{ textDecorationLine: 'underline', paddingTop: 4 }} onPress={() => setAllBucket(!allBucket)}>{allBucket ? 'Show fewer' : `Show all ${bucket.length}`}</Body>
+          : <Body muted size={12} style={{ paddingTop: 2 }}>Add more from any course page.</Body>}
       </Card> : null}
     </Screen>
   );
