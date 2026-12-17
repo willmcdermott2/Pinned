@@ -34,7 +34,8 @@
           "photosPermission": "pinned uses your photos so you can add pictures of courses you've played."
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-sharing"
     ],
     "scheme": "pinned"
   }

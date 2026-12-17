@@ -41,6 +41,9 @@ export default function World() {
             </View>
           ))}
         </Card>
+        <Pressable onPress={() => router.push('/gems')} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: 14, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+          <Body size={15}><Body size={15} style={{ fontFamily: serifItalic, fontSize: 17 }}>Hidden gems</Body>  ·  courses golfers love that few have played ›</Body>
+        </Pressable>
       </Screen>
     );
   }
@@ -73,6 +76,9 @@ export default function World() {
           </Pressable>
         )) : <Body muted style={{ textAlign: 'center', paddingVertical: 24 }}>{world.length ? 'No courses match.' : "No courses on the board yet. Pin the ones you've played to put the first names up."}</Body>}
       </Card>
+      <Pressable onPress={() => router.push('/gems')} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: 14, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+        <Body size={15}><Body size={15} style={{ fontFamily: serifItalic, fontSize: 17 }}>Hidden gems</Body>  ·  courses golfers love that few have played ›</Body>
+      </Pressable>
     </Screen>
   );
 }

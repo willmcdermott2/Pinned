@@ -58,11 +58,13 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
     ['My courses', '/'],
     ['Top 100', '/world'],
     ['Map', '/map'],
-    ['Hidden gems', '/gems'],
+    ['Groups', '/groups'],
     ['Friends', '/friends', social.incoming.length ? String(social.incoming.length) : undefined],
     ['Gallery', '/photos'],
     ['Add a photo', '/add-photo'],
     ['My profile', '/profile'],
+    ['Wrapped', '/wrapped'],
+    ['Hidden gems', '/gems'],
   ] : [['My courses', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Gallery', '/photos']];
 
   const Row = ({ label, onPress, badge, strong }: { label: string; onPress: () => void; badge?: string; strong?: boolean }) => (

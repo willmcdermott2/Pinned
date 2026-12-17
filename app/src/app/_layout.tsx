@@ -25,6 +25,9 @@ export default function Root() {
         <Stack.Screen name="onboard" options={{ presentation: 'modal', title: "Courses you've played" }} />
         <Stack.Screen name="profile" options={{ presentation: 'modal', title: 'Your profile' }} />
         <Stack.Screen name="golfer/[username]" options={{ title: '' }} />
+        <Stack.Screen name="group/[id]" options={{ title: '' }} />
+        <Stack.Screen name="join/[code]" options={{ title: 'Join a group' }} />
+        <Stack.Screen name="wrapped" options={{ presentation: 'modal', title: 'Wrapped' }} />
       </Stack>
     </StoreProvider> : null}
     {intro ? <Intro fontsReady={loaded} onDone={() => setIntro(false)} /> : null}

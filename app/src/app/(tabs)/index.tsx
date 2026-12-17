@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { FriendsFeed } from '../../components/feed';
+import { CardFrame, CardRows, ShareSheet } from '../../components/sharecard';
 import { CourseRow } from '../../components/rows';
 import { Screen } from '../../components/screen';
 import { SkeletonRows } from '../../components/skeleton';
@@ -12,7 +13,8 @@ import { f1, TYPES, where } from '../../lib/types';
 
 export default function MyCourses() {
   const c = useColors();
-  const { session, mine, course, reload, bucket, ready } = useStore();
+  const { session, mine, course, reload, bucket, ready, profile } = useStore();
+  const [share, setShare] = useState(false);
   const [type, setType] = useState('All');
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
@@ -51,6 +53,16 @@ export default function MyCourses() {
         ))}
       </View>
       <FriendsFeed />
+      <ShareSheet open={share} onClose={() => setShare(false)} name="pinned-top-10" text="My top 10 golf courses on pinned">
+        {ref => {
+          const top = [...mine].sort((a, b) => b.score - a.score).slice(0, 10);
+          return (
+            <CardFrame ref={ref} kicker={`${profile?.display_name || '@' + (profile?.username ?? '')} · ${mine.length} pinned`} title={top.length < 10 ? `My top ${top.length}` : 'My top 10'}>
+              <CardRows rows={top.map(x => ({ name: course(x.course_id).name, score: f1(x.score) }))} />
+            </CardFrame>
+          );
+        }}
+      </ShareSheet>
       <Card style={{ gap: 4 }}>
         <Title size={30}>{type === 'All' ? 'My courses' : `${type} courses`}</Title>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
@@ -58,6 +70,7 @@ export default function MyCourses() {
           <View style={{ flexDirection: 'row', gap: 16 }}>
             <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push({ pathname: '/photos', params: { who: 'mine' } })}>My gallery</Body>
             <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/onboard')}>Add several at once</Body>
+            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => setShare(true)}>Share my top 10</Body>
           </View>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12 }}>

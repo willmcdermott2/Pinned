@@ -1,0 +1,119 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { FadeIn } from '../components/fade';
+import { CardFrame, CardRows, ShareSheet } from '../components/sharecard';
+import { Body, Button, Card, Chip, Serif, Title } from '../components/ui';
+import { longDate } from '../lib/dates';
+import { listPhotos } from '../lib/photos';
+import { useStore } from '../lib/store';
+import { serif, serifItalic, useColors } from '../lib/theme';
+import { f1, plural, type PinScore } from '../lib/types';
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const yearOf = (p: PinScore) => Number((p.played_on ?? (p as any).updated_at ?? '').slice(0, 4));
+
+// Your year in golf: the courses you played, your favourites, where you went.
+export default function Wrapped() {
+  const c = useColors();
+  const params = useLocalSearchParams<{ year?: string }>();
+  const { mine, course, session, profile } = useStore();
+  const years = useMemo(() => [...new Set(mine.map(yearOf).filter(Boolean))].sort((a, b) => b - a), [mine]);
+  const [year, setYear] = useState<number>(Number(params.year) || years[0] || new Date().getFullYear());
+  const [photos, setPhotos] = useState(0);
+  const [share, setShare] = useState(false);
+  useEffect(() => { if (!years.includes(year) && years.length) setYear(years[0]); }, [years]);
+  useEffect(() => {
+    if (!session) return;
+    listPhotos({ userId: session.user.id, limit: 500 }).then(ps => setPhotos(ps.filter(p => p.created_at.startsWith(String(year))).length)).catch(() => {});
+  }, [session, year]);
+
+  const w = useMemo(() => {
+    const ps = mine.filter(p => yearOf(p) === year).sort((a, b) => b.score - a.score);
+    const cos = ps.map(p => ({ p, co: course(p.course_id) }));
+    const count = (xs: string[]) => { const m = new Map<string, number>(); xs.forEach(x => m.set(x, (m.get(x) ?? 0) + 1)); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+    const types = count(cos.map(x => x.co.type).filter(t => t !== 'Other'));
+    const regions = count(cos.map(x => x.co.region || x.co.country || '').filter(Boolean));
+    const months = count(ps.filter(p => p.played_on).map(p => MONTHS[Number(p.played_on!.slice(5, 7)) - 1]));
+    const north = cos.filter(x => x.co.lat != null).sort((a, b) => b.co.lat! - a.co.lat!)[0];
+    const first = ps.filter(p => p.played_on).sort((a, b) => a.played_on!.localeCompare(b.played_on!))[0];
+    return { ps, cos, types, regions, months, north, first, best: cos[0], avg: ps.length ? ps.reduce((s, p) => s + Number(p.score), 0) / ps.length : 0 };
+  }, [mine, year, course]);
+
+  if (!session) return <View style={{ padding: 24 }}><Body muted>Sign in to see your Wrapped.</Body></View>;
+
+  const Big = ({ n, label }: { n: string | number; label: string }) => (
+    <View style={{ alignItems: 'center', gap: 2 }}><Text style={{ fontFamily: serif, fontSize: 64, lineHeight: 70, color: c.ink }}>{n}</Text><Body muted>{label}</Body></View>
+  );
+  const Slide = ({ i, kicker, children }: { i: number; kicker: string; children: React.ReactNode }) => (
+    <FadeIn delay={i * 90}><Card style={{ gap: 12, alignItems: 'center', paddingVertical: 28 }}>
+      <Body muted style={{ fontFamily: serifItalic, fontSize: 17 }}>{kicker}</Body>
+      {children}
+    </Card></FadeIn>
+  );
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, gap: 14, width: '100%', maxWidth: 620, alignSelf: 'center', paddingBottom: 60 }}>
+      <Stack.Screen options={{ title: `Wrapped ${year}` }} />
+      <View style={{ alignItems: 'center', gap: 6 }}>
+        <Body muted style={{ fontFamily: serifItalic, fontSize: 18 }}>pinned wrapped</Body>
+        <Title size={44} style={{ textAlign: 'center' }}>Your {year} in golf</Title>
+        {years.length > 1 ? <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
+          {years.map(y => <Chip key={y} label={String(y)} on={y === year} onPress={() => setYear(y)} />)}
+        </View> : null}
+      </View>
+
+      {!w.ps.length ? (
+        <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 30 }}>
+          <Body muted style={{ textAlign: 'center', maxWidth: 420 }}>Nothing pinned for {year} yet. Add the day you played when you pin a course and your year builds itself here.</Body>
+          <Button title="Pin a course" onPress={() => router.push('/pin')} />
+        </Card>
+      ) : <>
+        <Slide i={0} kicker="This year you played"><Big n={w.ps.length} label={w.ps.length === 1 ? 'course' : 'courses'} />{w.first ? <Body muted size={14} style={{ textAlign: 'center' }}>Starting with {course(w.first.course_id).name} on {longDate(w.first.played_on)}</Body> : null}</Slide>
+        {w.best ? <Slide i={1} kicker="Your course of the year">
+          <Text style={{ fontFamily: serif, fontSize: 34, lineHeight: 38, color: c.ink, textAlign: 'center' }}>{w.best.co.name}</Text>
+          <Body muted>{f1(w.best.p.score)} out of 10 · #{w.best.p.rank} of all time</Body>
+        </Slide> : null}
+        {w.ps.length > 1 ? <Slide i={2} kicker={`Your top ${Math.min(5, w.ps.length)} of ${year}`}>
+          <View style={{ alignSelf: 'stretch', gap: 8 }}>
+            {w.cos.slice(0, 5).map((x, i) => (
+              <View key={x.co.id} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                <Text style={{ fontFamily: serif, fontSize: 22, color: c.mut, width: 26, textAlign: 'right' }}>{i + 1}</Text>
+                <Serif size={18} style={{ flex: 1 }} numberOfLines={1}>{x.co.name}</Serif>
+                <Text style={{ fontFamily: serif, fontSize: 18, color: c.ink }}>{f1(x.p.score)}</Text>
+              </View>
+            ))}
+          </View>
+        </Slide> : null}
+        {w.types.length ? <Slide i={3} kicker="You were drawn to"><Big n={w.types[0][0]} label={`${plural(w.types[0][1], 'course')} this year`} /></Slide> : null}
+        {w.regions.length ? <Slide i={4} kicker="You played golf in">
+          <Big n={w.regions.length} label={w.regions.length === 1 ? 'region' : 'regions'} />
+          <Body muted style={{ textAlign: 'center' }}>{w.regions.slice(0, 6).map(r => r[0]).join(' · ')}</Body>
+        </Slide> : null}
+        {w.months.length ? <Slide i={5} kicker="Your busiest month"><Big n={w.months[0][0]} label={plural(w.months[0][1], 'round')} /></Slide> : null}
+        {w.north ? <Slide i={6} kicker="Furthest north"><Text style={{ fontFamily: serif, fontSize: 28, color: c.ink, textAlign: 'center' }}>{w.north.co.name}</Text></Slide> : null}
+        <Slide i={7} kicker="Along the way">
+          <View style={{ flexDirection: 'row', gap: 30 }}>
+            <Big n={f1(w.avg)} label="average score" />
+            <Big n={photos} label={photos === 1 ? 'photo' : 'photos'} />
+          </View>
+        </Slide>
+        <Button title="Share my Wrapped" onPress={() => setShare(true)} />
+        <ShareSheet open={share} onClose={() => setShare(false)} name={`pinned-wrapped-${year}`} text={`My ${year} in golf on pinned`}>
+          {ref => (
+            <CardFrame ref={ref} kicker={`${profile?.display_name || '@' + (profile?.username ?? '')} · pinned wrapped`} title={`My ${year} in golf`}>
+              <View style={{ gap: 14 }}>
+                <View style={{ flexDirection: 'row', gap: 22 }}>
+                  <View><Text style={{ fontFamily: serif, fontSize: 44, color: '#1d1d1a' }}>{w.ps.length}</Text><Text style={{ fontSize: 11, color: '#66645d' }}>courses played</Text></View>
+                  {w.regions.length ? <View><Text style={{ fontFamily: serif, fontSize: 44, color: '#1d1d1a' }}>{w.regions.length}</Text><Text style={{ fontSize: 11, color: '#66645d' }}>regions</Text></View> : null}
+                  {w.types.length ? <View style={{ flex: 1 }}><Text style={{ fontFamily: serif, fontSize: 26, marginTop: 12, color: '#1d1d1a' }} numberOfLines={1}>{w.types[0][0]}</Text><Text style={{ fontSize: 11, color: '#66645d' }}>favourite type</Text></View> : null}
+                </View>
+                <CardRows rows={w.cos.slice(0, 5).map(x => ({ name: x.co.name, sub: x.co.region || x.co.country || undefined, score: f1(x.p.score) }))} />
+              </View>
+            </CardFrame>
+          )}
+        </ShareSheet>
+      </>}
+    </ScrollView>
+  );
+}

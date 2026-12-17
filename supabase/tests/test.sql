@@ -206,4 +206,42 @@ do $$ begin
 end $$;
 commit;
 do $$ begin assert (select public from storage.buckets where id='course-heroes'), 'hero bucket public'; end $$;
+
+-- Groups: create, code-only joining for private groups, members-only ranking and code
+create temp table g_ids (k text, id uuid); grant all on g_ids to authenticated, anon;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+insert into g_ids select 'priv', create_group('Tuesday Society', 'Weekly roll-up', true);
+insert into g_ids select 'pub', create_group('Links Lovers', null, false);
+do $$ begin
+  assert (select count(*) from group_members where user_id = auth.uid()) = 2, 'owner is a member';
+  assert group_code((select id from g_ids where k='priv')) ~ '^[0-9A-F]{6}$', 'member sees code';
+  assert (select count(*) from group_ranking((select id from g_ids where k='priv'))) >= 1, 'ranking from my pins';
+  begin perform join_code from groups; raise exception 'code column readable'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+do $$ declare code text; begin
+  assert (select count(*) from groups) = 1, 'stranger sees only the public group';
+  assert (select count(*) from group_ranking((select id from g_ids where k='priv'))) = 0, 'no private ranking for strangers';
+  assert group_code((select id from g_ids where k='priv')) is null, 'no code for strangers';
+  begin perform join_group(null, (select id from g_ids where k='priv')); raise exception 'joined private by id'; exception when no_data_found then null; end;
+  perform join_group(null, (select id from g_ids where k='pub'));
+  assert public.is_group_member((select id from g_ids where k='pub'), auth.uid()), 'joined public';
+end $$;
+commit;
+-- with the code (owner shares it), B joins the private group and sees the combined ranking
+do $$ declare code text; begin
+  select join_code into code from groups where id = (select id from g_ids where k='priv');
+  perform set_config('test.code', code, false);
+end $$;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+do $$ begin
+  perform join_group(lower(current_setting('test.code')));
+  assert (select members from group_ranking((select id from g_ids where k='priv')) limit 1) = 2, 'two members';
+  assert (select golfers from group_ranking((select id from g_ids where k='priv')) where course_id='pine-valley') = 2, 'both played pine valley';
+  begin update groups set name='hacked'; exception when insufficient_privilege then null; end;
+end $$;
+delete from group_members where user_id = auth.uid() and group_id = (select id from g_ids where k='priv');
+do $$ begin assert not public.is_group_member((select id from g_ids where k='priv'), auth.uid()), 'left group'; end $$;
+commit;
 select 'ALL TESTS PASSED' as result;
