@@ -17,7 +17,7 @@ type Club = { premium: boolean; history: string | null; booking_url: string | nu
 export default function CourseScreen() {
   const c = useColors();
   const { id, review } = useLocalSearchParams<{ id: string; review?: string }>();
-  const { course, courses, ready, mine, world, session, reload, launched, bucket, toggleBucket, social, hero, addCourse } = useStore();
+  const { course, courses, ready, mine, world, session, reload, launched, bucket, toggleBucket, social, hero, heroCredit, addCourse } = useStore();
   const co = course(id);
   const uid = session?.user.id;
   const mr = mine.find(x => x.course_id === id);
@@ -45,7 +45,7 @@ export default function CourseScreen() {
   };
   // The owner's photo for this course, or else the newest public photo a golfer took.
   const heroUrl = hero(id) ?? photos.find(p => p.visibility === 'public')?.url ?? null;
-  const heroBy = hero(id) ? null : photos.find(p => p.visibility === 'public')?.by;
+  const heroBy = hero(id) ? heroCredit(id) : photos.find(p => p.visibility === 'public')?.by;
   const loadPhotos = useCallback(() => { listPhotos({ courseId: id, limit: 40 }).then(setPhotos).catch(() => setPhotos([])); }, [id]);
   useFocusEffect(useCallback(() => { loadPhotos(); }, [loadPhotos]));
 

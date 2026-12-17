@@ -20,7 +20,7 @@ export default function Pin() {
   const params = useLocalSearchParams<{ course?: string; queue?: string; again?: string; tag?: string; date?: string }>();
   const [queue, setQueue] = useState<string[]>(params.queue ? String(params.queue).split(',').filter(Boolean) : []);
   const [myType, setMyType] = useState<string | null>(null);
-  const { courses, course, mine, session, reload, addCourse, bucket, toggleBucket, hero, social } = useStore();
+  const { courses, course, mine, session, reload, addCourse, bucket, toggleBucket, hero, heroCredit, social } = useStore();
   const [tags, setTags] = useState<string[]>([]);
   const [tagFrom] = useState(params.tag ? String(params.tag) : null);
   const uid = session?.user.id;
@@ -222,6 +222,7 @@ export default function Pin() {
     const Opt = ({ x, w }: { x: Course; w: 'new' | 'old' }) => (
       <Pressable onPress={() => pick(w)} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, minWidth: 220, minHeight: 150, borderRadius: 20, borderWidth: 1.5, borderColor: pressed ? c.accent : 'transparent', backgroundColor: c.card, padding: 18, transform: [{ scale: pressed ? 0.97 : 1 }], alignItems: 'center', justifyContent: 'center', gap: 8 })}>
         {hero(x.id) ? <Image source={{ uri: hero(x.id)! }} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, backgroundColor: c.soft }} resizeMode="cover" /> : null}
+        {hero(x.id) && heroCredit(x.id) ? <Body muted size={11} style={{ alignSelf: 'flex-end', marginTop: -4 }}>Photo: {heroCredit(x.id)}</Body> : null}
         <Serif size={21} style={{ textAlign: 'center' }}>{x.name}</Serif>
         <Body muted size={14} style={{ textAlign: 'center' }}>{where(x)}</Body>
         {x.type !== 'Other' ? <View style={{ alignSelf: 'center' }}><Pill label={x.type} /></View> : null}

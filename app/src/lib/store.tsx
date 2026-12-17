@@ -20,6 +20,8 @@ type Store = {
   social: Social;
   bucket: string[];
   hero: (courseId: string) => string | null;
+  /** Credit line for a licensed hero photo (e.g. "Jane Doe, CC BY-SA 4.0"), or null for the owner's own. */
+  heroCredit: (courseId: string) => string | null;
   toggleBucket: (courseId: string) => Promise<void>;
   reloadSocial: () => Promise<void>;
   unread: number;
@@ -67,6 +69,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [seen, setSeenAt] = useState('');
   const [bucket, setBucket] = useState<string[]>([]);
   const [heroes, setHeroes] = useState<Map<string, string>>(new Map());
+  const [ownHeroes, setOwnHeroes] = useState<Set<string>>(new Set());
+  const [heroCredits, setHeroCredits] = useState<Map<string, string>>(new Map());
   // Course hero photos: files named <course id>.jpg in the public course-heroes bucket.
   useEffect(() => {
     supabase.storage.from('course-heroes').list('', { limit: 1000, sortBy: { column: 'name', order: 'asc' } }).then(({ data }) => {
@@ -75,7 +79,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const id = f.name.replace(/\.(jpe?g|png|webp)$/i, '').toLowerCase();
         if (id !== f.name) m.set(id, supabase.storage.from('course-heroes').getPublicUrl(f.name).data.publicUrl + (f.updated_at ? `?v=${Date.parse(f.updated_at)}` : ''));
       }
-      setHeroes(m);
+      setHeroes(prev => { const n = new Map(prev); for (const [k, v] of m) n.set(k, v); return n; });
+      setOwnHeroes(new Set(m.keys()));
+    }, () => {});
+    // Licensed photos (Wikimedia Commons etc.) fill in where the bucket has none; the bucket wins.
+    supabase.from('course_hero_photos').select('course_id,url,credit,licence').then(({ data }) => {
+      const m = new Map<string, string>();
+      for (const r of data ?? []) m.set(r.course_id, `${r.credit}, ${r.licence}`);
+      setHeroCredits(m);
+      setHeroes(prev => { const n = new Map(prev); for (const r of data ?? []) if (!n.has(r.course_id)) n.set(r.course_id, r.url); return n; });
     }, () => {});
   }, []);
   const uid = session?.user.id ?? null;
@@ -141,11 +153,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reloadAll = useCallback(async () => { await Promise.all([reload(), reloadSocial(), loadBucket()]); }, [reload, reloadSocial, loadBucket]);
 
   const value = useMemo<Store>(() => ({
-    ready, error, session, profile, courses, mine, world, progress, reload: reloadAll, social, bucket, toggleBucket, hero: id => heroes.get(id) ?? null, reloadSocial, unread, markSeen,
+    ready, error, session, profile, courses, mine, world, progress, reload: reloadAll, social, bucket, toggleBucket, hero: id => heroes.get(id) ?? null, heroCredit: id => ownHeroes.has(id) ? null : heroCredits.get(id) ?? null, reloadSocial, unread, markSeen,
     launched: !!progress && progress.qualifying_courses >= progress.launch_courses,
     course: id => courses.get(id) ?? { id, name: 'Unknown course', place: '', country: '', type: 'Other', booking_url: null },
     addCourse: c => setCourses(prev => new Map(prev).set(c.id, c)),
-  }), [ready, error, session, profile, courses, mine, world, progress, reloadAll, social, bucket, toggleBucket, heroes, reloadSocial, unread, markSeen]);
+  }), [ready, error, session, profile, courses, mine, world, progress, reloadAll, social, bucket, toggleBucket, heroes, ownHeroes, heroCredits, reloadSocial, unread, markSeen]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
