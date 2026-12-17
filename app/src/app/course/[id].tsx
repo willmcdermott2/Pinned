@@ -94,9 +94,11 @@ export default function CourseScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 16, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 60 }}>
       <Stack.Screen options={{ title: '' }} />
-      {heroUrl ? <View style={{ borderRadius: 22, overflow: 'hidden', backgroundColor: c.card }}>
-        <Image source={{ uri: heroUrl }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="cover" accessibilityLabel={`Photo of ${co.name}`} />
-        {heroBy ? <Body size={12} style={{ position: 'absolute', right: 10, bottom: 8, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 }}>Photo: {heroBy}</Body> : null}
+      {heroUrl ? <View style={{ gap: 6 }}>
+        <View style={{ borderRadius: 22, overflow: 'hidden', backgroundColor: c.card }}>
+          <Image source={{ uri: heroUrl }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="cover" accessibilityLabel={`Photo of ${co.name}`} />
+        </View>
+        {heroBy ? <Body muted size={12} style={{ alignSelf: 'flex-end', paddingRight: 4 }}>Photo: {heroBy}</Body> : null}
       </View> : null}
       <Title size={38}>{co.name}</Title>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{co.type !== 'Other' && <Pill label={co.type} />}<Body muted>{[where(co), co.holes ? `${co.holes} holes` : null].filter(Boolean).join(' · ')}</Body></View>

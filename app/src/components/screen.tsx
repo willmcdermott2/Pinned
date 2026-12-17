@@ -1,5 +1,5 @@
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { PanResponder, Pressable, RefreshControl, ScrollView, Text, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
@@ -17,12 +17,12 @@ export function SwipeMenu({ children, style }: { children: ReactNode; style?: Vi
   return <View style={[{ flex: 1 }, style]} {...pan.panHandlers}>{children}</View>;
 }
 
-export function Screen({ children, refreshing, onRefresh }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
+export function Screen({ children, refreshing, onRefresh, scrollRef }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void; scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null> }) {
   const c = useColors();
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.bg }}>
       <SwipeMenu>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60, width: '100%', maxWidth: 1100, alignSelf: 'center', gap: 18 }}
+      <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 20, paddingBottom: 60, width: '100%', maxWidth: 1100, alignSelf: 'center', gap: 18 }}
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
         keyboardShouldPersistTaps="handled">
         <Header />

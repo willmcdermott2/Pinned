@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { FriendsFeed } from '../../components/feed';
 import { TravelStats } from '../../components/travel';
 import { Recommendations, TagPrompts, WrappedPrompt } from '../../components/homecards';
@@ -19,6 +19,8 @@ export default function MyCourses() {
   const [type, setType] = useState('All');
   const [refreshing, setRefreshing] = useState(false);
   const [allBucket, setAllBucket] = useState(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const coursesY = useRef(0);
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
 
   if (!session) return (
@@ -30,7 +32,7 @@ export default function MyCourses() {
   );
   if (!ready) return <Screen><Card><SkeletonRows n={6} /></Card></Screen>;
   if (!mine.length) return (
-    <Screen refreshing={refreshing} onRefresh={refresh}><TagPrompts /><Card style={{ alignItems: 'center', gap: 12, paddingVertical: 36 }}>
+    <Screen refreshing={refreshing} onRefresh={refresh} scrollRef={scroll}><TagPrompts /><Card style={{ alignItems: 'center', gap: 12, paddingVertical: 36 }}>
       <Title size={30}>Your board is empty</Title>
       <Body muted style={{ textAlign: 'center', maxWidth: 440 }}>Tick the courses you've played, then settle a few quick head-to-heads for each to pin it to its exact place on your list.</Body>
       <Button title="Add the courses you've played" onPress={() => router.push('/onboard')} />
@@ -48,9 +50,14 @@ export default function MyCourses() {
   const countries = new Set(mine.map(x => course(x.course_id).country).filter(Boolean)).size;
 
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
+    <Screen refreshing={refreshing} onRefresh={refresh} scrollRef={scroll}>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        {[[mine.length, 'courses pinned'], [countries, 'countries'], [byType.length, 'course types']].map(([n, l]) => (
+        {[[mine.length, 'courses pinned'], [countries, 'countries'], [byType.length, 'course types']].map(([n, l], i) => i === 0 ? (
+          <Pressable key={String(l)} accessibilityRole="button" accessibilityLabel={`${n} courses pinned. Jump to My courses`} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}
+            onPress={() => { if (type !== 'All') setType('All'); scroll.current?.scrollTo({ y: Math.max(0, coursesY.current - 12), animated: true }); }}>
+            <Card style={{ flex: 1, padding: 14 }}><Title size={30}>{n}</Title><Body muted size={13}>{l} ›</Body></Card>
+          </Pressable>
+        ) : (
           <Card key={String(l)} style={{ flex: 1, padding: 14 }}><Title size={30}>{n}</Title><Body muted size={13}>{l}</Body></Card>
         ))}
       </View>
@@ -69,7 +76,7 @@ export default function MyCourses() {
           );
         }}
       </ShareSheet>
-      <Card style={{ gap: 4 }}>
+      <View onLayout={e => { coursesY.current = e.nativeEvent.layout.y; }}><Card style={{ gap: 4 }}>
         <Title size={30}>{type === 'All' ? 'My courses' : `${type} courses`}</Title>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <Body muted>{rows.length} pinned</Body>
@@ -98,7 +105,7 @@ export default function MyCourses() {
             </Pressable>
           );
         })}
-      </Card>
+      </Card></View>
       <Card style={{ gap: 10 }}>
         <Serif size={21}>By course type</Serif>
         {byType.map(x => (
