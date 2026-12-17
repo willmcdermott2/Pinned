@@ -15,7 +15,7 @@ export function MenuButton({ open, onOpen }: { open: boolean; onOpen: () => void
   return (
     <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={unread ? `Menu, ${unread} new notifications` : 'Menu'} accessibilityState={{ expanded: open }}
       style={({ pressed }) => ({ padding: 4, borderRadius: 12, opacity: pressed ? 0.7 : 1 })}>
-      <Logo size={38} />
+      <Logo size={44} />
       {unread > 0 && <View style={{ position: 'absolute', top: 2, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.meh, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.bg }}>
         <Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>{unread > 9 ? '9+' : unread}</Text>
       </View>}
@@ -81,7 +81,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
         borderRightWidth: 1, borderRightColor: c.line, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 24, shadowOffset: { width: 6, height: 0 }, elevation: 12 }}>
         <ScrollView contentContainerStyle={{ paddingTop: insets.top + 18, paddingBottom: insets.bottom + 24, paddingHorizontal: 14, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, marginBottom: 14 }}>
-            <Logo size={34} />
+            <Logo size={44} />
             <View style={{ flex: 1 }}>
               <Serif size={22}>{session ? nameOf(profile) : 'pinned'}</Serif>
               {session && profile?.display_name ? <Body muted size={13}>@{profile.username}</Body> : null}

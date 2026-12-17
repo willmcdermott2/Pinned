@@ -4,13 +4,17 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { bandColor, serif, serifMed, useColors } from '../lib/theme';
 import { f1 } from '../lib/types';
 
-export function Logo({ size = 36, color }: { size?: number; color?: string }) {
+// Drawn on a 44-pixel grid: 3-unit strokes centred on half pixels, so at size 44 (or 88, 132…)
+// every straight edge lands exactly on a pixel boundary and stays crisp.
+export const LOGO_PATHS = { lines: 'M4 12.5h22M4 24.5h34M4 36.5h16', stem: 'M31.5 18v6.5', cx: 31.5, cy: 12.5, r: 5.5, stroke: 3 };
+export function Logo({ size = 44, color }: { size?: number; color?: string }) {
   const c = useColors();
+  const L = LOGO_PATHS;
   return (
-    <Svg width={size} height={size} viewBox="4 3.5 40 40" fill="none" stroke={color ?? c.ink} strokeWidth={2.6} strokeLinecap="butt" strokeLinejoin="miter">
-      <Path d="M9 14h21.2M9 24h30M9 34h17" />
-      <Circle cx={36} cy={14} r={5} />
-      <Path d="M36 19v5" />
+    <Svg width={size} height={size} viewBox="0 0 44 44" fill="none" stroke={color ?? c.ink} strokeWidth={L.stroke} strokeLinecap="butt" strokeLinejoin="miter">
+      <Path d={L.lines} />
+      <Circle cx={L.cx} cy={L.cy} r={L.r} />
+      <Path d={L.stem} />
     </Svg>
   );
 }
