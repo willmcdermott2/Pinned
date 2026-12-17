@@ -10,6 +10,7 @@ import { listPhotos } from '../lib/photos';
 import { useStore } from '../lib/store';
 import { serif, serifItalic, useColors } from '../lib/theme';
 import { f1, plural, type PinScore } from '../lib/types';
+import { useWrappedOpen } from '../lib/wrappedwindow';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const yearOf = (p: PinScore) => Number((p.played_on ?? (p as any).updated_at ?? '').slice(0, 4));
@@ -28,6 +29,7 @@ export default function Wrapped() {
   const years = useMemo(() => [...new Set([...mine.map(yearOf), ...rounds.map(r => Number(r.played_on.slice(0, 4)))].filter(Boolean))].sort((a, b) => b - a), [mine, rounds]);
   const [year, setYear] = useState<number>(Number(params.year) || years[0] || new Date().getFullYear());
   const [photos, setPhotos] = useState(0);
+  const wopen = useWrappedOpen();
   const [share, setShare] = useState(false);
   useEffect(() => { if (!years.includes(year) && years.length) setYear(years[0]); }, [years]);
   useEffect(() => {
@@ -50,6 +52,7 @@ export default function Wrapped() {
   }, [mine, year, course, rounds]);
 
   if (!session) return <View style={{ padding: 24 }}><Body muted>Sign in to see your Wrapped.</Body></View>;
+  if (!wopen.open) return <View style={{ padding: 24, gap: 8 }}><Title size={30}>Wrapped is resting</Title><Body muted>Your year in golf opens on {Number(wopen.from.slice(3))} {MONTHS[Number(wopen.from.slice(0, 2)) - 1]} and stays until New Year's Eve.</Body></View>;
 
   const Big = ({ n, label }: { n: string | number; label: string }) => (
     <View style={{ alignItems: 'center', gap: 2 }}><Text style={{ fontFamily: serif, fontSize: 64, lineHeight: 70, color: c.ink }}>{n}</Text><Body muted>{label}</Body></View>

@@ -10,6 +10,7 @@ import { serif, serifItalic, useColors } from '../lib/theme';
 import { nameOf, where } from '../lib/types';
 import { Avatar } from './avatar';
 import { Body, Button, Card, Serif, Title } from './ui';
+import { useWrappedOpen } from '../lib/wrappedwindow';
 
 /** Rounds friends have tagged you in, waiting for your ranking. */
 export function TagPrompts() {
@@ -42,19 +43,13 @@ export function TagPrompts() {
 export function WrappedPrompt() {
   const c = useColors();
   const { mine } = useStore();
+  const { open } = useWrappedOpen();
   const [year, setYear] = useState<number | null>(null);
   useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from('app_settings').select('value').eq('key', 'wrapped_from').maybeSingle().then(r => r, () => ({ data: null }));
-      const md = /^\d\d-\d\d$/.test(data?.value ?? '') ? data!.value : '12-14';
-      const now = new Date(), y = now.getFullYear();
-      const today = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const which = today >= md && today <= '12-31' ? y : null;  // the Wrapped day to New Year's Eve
-      if (!which) return;
-      if (await AsyncStorage.getItem(`pinned.wrappedSeen.${which}`)) return;
-      setYear(which);
-    })();
-  }, []);
+    if (!open) return setYear(null);
+    const y = new Date().getFullYear();
+    AsyncStorage.getItem(`pinned.wrappedSeen.${y}`).then(v => setYear(v ? null : y));
+  }, [open]);
   if (!year || !mine.length) return null;
   const close = () => { AsyncStorage.setItem(`pinned.wrappedSeen.${year}`, '1'); setYear(null); };
   return (

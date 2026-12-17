@@ -9,6 +9,7 @@ import { setThemePref, useColors, useThemePref, type ThemePref } from '../lib/th
 import { nameOf } from '../lib/types';
 import { Body, Logo, Serif } from './ui';
 import { Avatar } from './avatar';
+import { useWrappedOpen } from '../lib/wrappedwindow';
 
 export function MenuButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const c = useColors();
@@ -52,6 +53,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
   const { session, profile, social, unread, markSeen, course } = useStore();
   const W = Math.min(330, width * 0.86);
   const theme = useThemePref();
+  const wrapped = useWrappedOpen();
   const x = useRef(new Animated.Value(-W)).current;
   const [shown, setShown] = useState(open);
 
@@ -74,7 +76,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
     ['Gallery', '/photos'],
     ['Add a photo', '/add-photo'],
     ['My profile', '/profile'],
-    ['Wrapped', '/wrapped'],
+    ...(wrapped.open ? [['Wrapped', '/wrapped'] as [string, Href]] : []),
     ['Hidden gems', '/gems'],
   ] : [['Home', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Gallery', '/photos']];
 
