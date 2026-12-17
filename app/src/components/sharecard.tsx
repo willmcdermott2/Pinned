@@ -1,5 +1,5 @@
 import { forwardRef, useRef, useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { shareCard } from '../lib/share';
 import { serif, serifItalic, serifMed, useColors } from '../lib/theme';
 import { Body, Button, Logo } from './ui';
@@ -25,16 +25,18 @@ export const CardFrame = forwardRef<any, { children: ReactNode; title: string; k
 
 /** Rows for a card: position, name, score. */
 export function CardRows({ rows }: { rows: { name: string; sub?: string; score?: string }[] }) {
+  const tight = rows.length > 6;  // ten rows have to fit the same card
+  const fs = tight ? 15 : 17, ns = tight ? 14.5 : 16;
   return (
-    <View style={{ gap: 7 }}>
+    <View style={{ gap: tight ? 3 : 7 }}>
       {rows.map((r, i) => (
         <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Text style={{ fontFamily: serif, fontSize: 17, color: '#66645d', width: 22, textAlign: 'right' }}>{i + 1}</Text>
+          <Text style={{ fontFamily: serif, fontSize: fs, lineHeight: fs * 1.3, color: '#66645d', width: 22, textAlign: 'right' }}>{i + 1}</Text>
           <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={{ fontFamily: serifMed, fontSize: 16, color: '#1d1d1a' }}>{r.name}</Text>
+            <Text numberOfLines={1} style={{ fontFamily: serifMed, fontSize: ns, lineHeight: ns * 1.3, color: '#1d1d1a' }}>{r.name}</Text>
             {r.sub ? <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#66645d' }}>{r.sub}</Text> : null}
           </View>
-          {r.score ? <Text style={{ fontFamily: serif, fontSize: 17, color: '#1d1d1a' }}>{r.score}</Text> : null}
+          {r.score ? <Text style={{ fontFamily: serif, fontSize: fs, lineHeight: fs * 1.3, color: '#1d1d1a' }}>{r.score}</Text> : null}
         </View>
       ))}
     </View>
@@ -47,18 +49,24 @@ export function ShareSheet({ open, onClose, name, text, children }: { open: bool
   const ref = useRef<any>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [full, setFull] = useState(false);  // the web capture reads the card as drawn, so show it full size while capturing
+  const win = useWindowDimensions();
+  const k = full ? 1 : Math.min(1, (win.width - 40) / 360, (win.height - 190) / 450);  // the preview shrinks to fit; the picture stays 1080 wide
   const go = async () => {
     setBusy(true); setMsg('');
+    if (Platform.OS === 'web' && k < 1) { setFull(true); await new Promise(r => setTimeout(r, 60)); }
     try { const r = await shareCard(ref, name, text); if (r === 'downloaded') setMsg('Saved the picture. Post it to Instagram or send it on WhatsApp from your photos.'); }
     catch (e: any) { if (!String(e?.message ?? '').toLowerCase().includes('cancel')) setMsg("Couldn't make the picture on this device."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setFull(false); }
   };
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: 'rgba(15,15,13,0.6)' }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 16 }}>
-          <View style={{ borderRadius: 14, overflow: 'hidden' }}>{children(ref)}</View>
-          <View style={{ width: 360, gap: 10 }}>
+          <View style={{ width: 360 * k, height: 450 * k, borderRadius: 14 * k, overflow: 'hidden' }}>
+            <View style={{ width: 360, height: 450, transform: [{ translateX: -180 * (1 - k) }, { translateY: -225 * (1 - k) }, { scale: k }] }}>{children(ref)}</View>
+          </View>
+          <View style={{ width: Math.min(360, win.width - 40), gap: 10 }}>
             <Button title="Share to WhatsApp, Instagram…" busy={busy} onPress={go} />
             <Pressable onPress={onClose} style={{ alignItems: 'center', padding: 10 }}><Text style={{ color: '#fff', fontSize: 15 }}>Close</Text></Pressable>
             {msg ? <Body size={14} style={{ color: '#fff', textAlign: 'center' }}>{msg}</Body> : null}
