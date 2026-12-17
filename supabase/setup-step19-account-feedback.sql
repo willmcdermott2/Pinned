@@ -28,3 +28,6 @@ grant insert (message, app_version, platform) on public.feedback to authenticate
 drop policy if exists "feedback: send as yourself" on public.feedback;
 create policy "feedback: send as yourself" on public.feedback for insert to authenticated
   with check (user_id = auth.uid());
+
+-- Tell the API about the new table and function straight away.
+notify pgrst, 'reload schema';
