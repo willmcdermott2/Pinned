@@ -10,7 +10,7 @@ const ease = (x: number) => 1 - Math.pow(1 - clamp(x), 3);
  * Opening animation: a ball on a tee peg lifts into the pin, the tee stretches into the
  * middle line, then the other two lines draw in, leaving the logo. Same 44-unit grid as Logo.
  */
-export function Intro({ onDone, fontsReady }: { onDone: () => void; fontsReady: boolean }) {
+export function Intro({ onDone, onDrawn, fontsReady, appReady = true }: { onDone: () => void; onDrawn?: () => void; fontsReady: boolean; appReady?: boolean }) {
   const c = useColors();
   const [t, setT] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
@@ -27,11 +27,19 @@ export function Intro({ onDone, fontsReady }: { onDone: () => void; fontsReady: 
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, []);
+  // Once drawn, the logo holds while the courses load (at most 8 seconds), then fades.
+  const [waited, setWaited] = useState(false);
   useEffect(() => {
-    if (t < 1 || !fontsReady || done.current) return;
+    if (t < 1) return;
+    onDrawn?.();
+    const id = setTimeout(() => setWaited(true), 8000);
+    return () => clearTimeout(id);
+  }, [t >= 1]);
+  useEffect(() => {
+    if (t < 1 || !fontsReady || (!appReady && !waited) || done.current) return;
     done.current = true;
     Animated.timing(fade, { toValue: 0, duration: 280, delay: 350, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web' }).start(() => onDone());
-  }, [t, fontsReady, fade, onDone]);
+  }, [t, fontsReady, appReady, waited, fade, onDone]);
 
   // In clear steps so no two shapes blend into something else:
   // 1. a golf ball on a tee; 2. the tee drops away (the ball stays put); 3. the ball lifts and opens

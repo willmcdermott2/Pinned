@@ -56,8 +56,10 @@ async function loadCourses(): Promise<{ data: Course[] | null; error: any }> {
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
 
-export function StoreProvider({ children }: { children: ReactNode }) {
+// hold: while the opening animation plays, wait before the heavy first load so the animation stays smooth.
+export function StoreProvider({ children, hold = false, onReady }: { children: ReactNode; hold?: boolean; onReady?: () => void }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [courses, setCourses] = useState(new Map<string, Course>());
   const [mine, setMine] = useState<PinScore[]>([]);
@@ -120,7 +122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [social, seen]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthChecked(true); }, () => setAuthChecked(true));
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => data.subscription.unsubscribe();
   }, []);
@@ -149,7 +151,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [uid]);
 
-  useEffect(() => { reload(); }, [reload]);
+  // Load once the saved sign-in is known (not twice, signed out then in) and the intro has drawn.
+  useEffect(() => { if (authChecked && !hold) reload(); }, [reload, authChecked, hold]);
+  useEffect(() => { if (ready) onReady?.(); }, [ready]);
   const reloadAll = useCallback(async () => { await Promise.all([reload(), reloadSocial(), loadBucket()]); }, [reload, reloadSocial, loadBucket]);
 
   const value = useMemo<Store>(() => ({

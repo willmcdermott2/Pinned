@@ -13,9 +13,11 @@ export default function Root() {
   const c = useColors();
   const scheme = useScheme();
   const [intro, setIntro] = useState(true);
+  const [drawn, setDrawn] = useState(false);
+  const [dataReady, setDataReady] = useState(false);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-    {loaded ? <StoreProvider>
+    {loaded ? <StoreProvider hold={!drawn} onReady={() => setDataReady(true)}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShadowVisible: false, headerStyle: { backgroundColor: c.bg }, headerTintColor: c.ink, headerTitleStyle: { fontFamily: 'Newsreader_500Medium' }, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -33,7 +35,7 @@ export default function Root() {
       </Stack>
       <Welcome active={!intro} />
     </StoreProvider> : null}
-    {intro ? <Intro fontsReady={loaded} onDone={() => setIntro(false)} /> : null}
+    {intro ? <Intro fontsReady={loaded} appReady={dataReady} onDrawn={() => setDrawn(true)} onDone={() => { setDrawn(true); setIntro(false); }} /> : null}
     </View>
   );
 }
