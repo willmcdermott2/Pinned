@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { FriendsFeed } from '../../components/feed';
+import { TravelStats } from '../../components/travel';
 import { CardFrame, CardRows, ShareSheet } from '../../components/sharecard';
 import { CourseRow } from '../../components/rows';
 import { Screen } from '../../components/screen';
@@ -52,6 +53,7 @@ export default function MyCourses() {
           <Card key={String(l)} style={{ flex: 1, padding: 14 }}><Title size={30}>{n}</Title><Body muted size={13}>{l}</Body></Card>
         ))}
       </View>
+      <TravelStats pins={mine} course={course} />
       <FriendsFeed />
       <ShareSheet open={share} onClose={() => setShare(false)} name="pinned-top-10" text="My top 10 golf courses on pinned">
         {ref => {

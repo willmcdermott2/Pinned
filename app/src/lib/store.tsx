@@ -28,18 +28,22 @@ type Store = {
 // The API returns at most 1000 rows a request, so courses come in pages.
 const BASE = 'id,name,place,country,type,booking_url,verified';
 async function loadCourses(): Promise<{ data: Course[] | null; error: any }> {
-  const page = (cols: string, i: number) => supabase.from('courses').select(cols).order('id').range(i * 1000, i * 1000 + 999);
+  const page = (cols: string, i: number, count = false) => supabase.from('courses').select(cols, count ? { count: 'estimated' } : undefined).order('id').range(i * 1000, i * 1000 + 999);
   // Newer columns are tried first; an older database without them still loads.
   let first: Awaited<ReturnType<typeof page>> | null = null, cols = BASE;
   for (const c of [`${BASE},lat,lon,holes,website,region`, `${BASE},lat,lon,holes,website`, BASE]) {
-    first = await page(c, 0); cols = c;
+    first = await page(c, 0, true); cols = c;
     if (!first.error) break;
   }
+  // About 27,000 courses worldwide: fetch the rest of the pages eight at a time.
   const pages = [first!];
-  for (let i = 1; pages[pages.length - 1].data?.length === 1000 && i < 20; i += 4) {
-    const more = await Promise.all([i, i + 1, i + 2, i + 3].map(n => page(cols, n)));
-    pages.push(...more);
-    if (more.some(m => (m.data?.length ?? 0) < 1000)) break;
+  const total = Math.min(first!.count ?? 0, 100000);
+  let i = 1;
+  while (pages[pages.length - 1].data?.length === 1000 && i < 100) {
+    const n = Math.max(1, Math.min(8, Math.ceil((total - i * 1000) / 1000)));
+    const more = await Promise.all(Array.from({ length: n }, (_, k) => page(cols, i + k)));
+    pages.push(...more); i += n;
+    if (more.some(m => m.error || (m.data?.length ?? 0) < 1000)) break;
   }
   const err = pages.find(p => p.error)?.error;
   if (err) return { data: null, error: err };

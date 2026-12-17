@@ -244,4 +244,69 @@ end $$;
 delete from group_members where user_id = auth.uid() and group_id = (select id from g_ids where k='priv');
 do $$ begin assert not public.is_group_member((select id from g_ids where k='priv'), auth.uid()), 'left group'; end $$;
 commit;
+
+-- Comments, likes, reports and featured reviews
+insert into reviews (user_id, course_id, body) values ('11111111-1111-1111-1111-111111111111','pine-valley','Every hole a test.') on conflict do nothing;
+insert into reviews (user_id, course_id, body, is_public) values ('11111111-1111-1111-1111-111111111111','muirfield','Secret', false) on conflict do nothing;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+do $$ declare a uuid; b uuid; begin
+  a := add_comment('11111111-1111-1111-1111-111111111111','pine-valley','Agree, brutal greens');
+  b := add_comment('11111111-1111-1111-1111-111111111111','pine-valley','me again', a);
+  assert (select parent_id from review_comments where id=b) = a, 'reply threads';
+  perform set_config('test.ca', a::text, false);
+  begin perform add_comment('11111111-1111-1111-1111-111111111111','muirfield','sneaky'); raise exception 'commented on private review'; exception when no_data_found then null; end;
+  begin insert into review_comments(review_user, course_id, body) values ('11111111-1111-1111-1111-111111111111','pine-valley','direct'); raise exception 'direct insert'; exception when insufficient_privilege then null; end;
+  insert into review_likes(review_user, course_id) values ('11111111-1111-1111-1111-111111111111','pine-valley');
+  insert into comment_likes(comment_id) values (a);
+  assert (select likes from course_reviews('pine-valley') where user_id='11111111-1111-1111-1111-111111111111') = 1, 'review like counted';
+  assert (select comments from course_reviews('pine-valley') where user_id='11111111-1111-1111-1111-111111111111') = 2, 'comments counted';
+  assert (select likes from review_thread('11111111-1111-1111-1111-111111111111','pine-valley') where id=a) = 1, 'comment like counted';
+  begin perform hide_comment(a); raise exception 'non-author hid'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+do $$ begin
+  assert (select count(*) from my_comment_notices()) = 2, 'author notified';
+  assert (select count(*) from course_reviews('pine-valley')) = 1, 'course reviews';
+end $$;
+commit;
+do $$ begin
+  -- three reports hide; the text is then withheld from others
+  perform set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+end $$;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+select report_comment(current_setting('test.ca')::uuid, 'rude');
+commit;
+insert into comment_reports(comment_id, user_id) values (current_setting('test.ca')::uuid, '22222222-2222-2222-2222-222222222222');
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+select report_comment(current_setting('test.ca')::uuid);
+do $$ begin assert (select hidden from review_comments where id=current_setting('test.ca')::uuid), 'hidden after 3 reports'; end $$;
+select hide_comment(current_setting('test.ca')::uuid, false);
+commit;
+begin; set local role anon; select set_config('request.jwt.claim.sub','',true);
+do $$ begin
+  assert (select count(*) from review_thread('11111111-1111-1111-1111-111111111111','pine-valley')) = 2, 'anon reads thread';
+  begin perform add_comment('11111111-1111-1111-1111-111111111111','pine-valley','anon'); raise exception 'anon commented'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+insert into featured_reviews(course_id, review_user) values ('pine-valley','11111111-1111-1111-1111-111111111111');
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',true);
+do $$ begin
+  assert (select featured from course_reviews('pine-valley') limit 1) = 'Featured', 'featured label';
+  begin insert into featured_reviews(course_id, review_user) values ('muirfield','22222222-2222-2222-2222-222222222222'); raise exception 'user featured'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+insert into club_profiles(course_id, premium, history) values ('pine-valley', true, 'Founded 1913'), ('muirfield', false, 'x');
+begin; set local role anon;
+do $$ begin
+  assert (select count(*) from club_profiles) = 1, 'only premium club profiles show';
+  begin insert into club_profiles(course_id) values ('ganton'); raise exception 'anon wrote club profile'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+do $$ begin
+  assert (select count(*) from courses where country = 'USA') > 10000, 'world courses loaded';
+  assert (select lat from courses where id = 'augusta-national') between 33 and 34, 'seed placed';
+  assert (select region from courses where id = 'augusta-national') = 'Georgia', 'seed region';
+  raise notice 'unplaced: %', (select string_agg(id || '/' || coalesce(country,''), ', ') from courses where lat is null);
+end $$;
 select 'ALL TESTS PASSED' as result;

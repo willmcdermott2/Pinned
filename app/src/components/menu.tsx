@@ -27,6 +27,9 @@ function noticeText(n: Notice, courseName: (id: string) => string) {
   const who = nameOf(n.who);
   if (n.kind === 'request') return `${who} wants to be friends`;
   if (n.kind === 'accepted') return `${who} accepted your friend request`;
+  const quote = n.text ? `: “${n.text.length > 60 ? n.text.slice(0, 57) + '…' : n.text}”` : '';
+  if (n.kind === 'comment') return `${who} commented on your review of ${courseName(n.courseId!)}${quote}`;
+  if (n.kind === 'reply') return `${who} replied in a thread on ${courseName(n.courseId!)}${quote}`;
   const feel = n.band === 'loved' ? 'loved' : n.band === 'fine' ? 'thought it was fine at' : "didn't like";
   return `${who} pinned ${courseName(n.courseId!)} and ${feel === 'thought it was fine at' ? 'thought it was fine' : feel + ' it'}`;
 }
@@ -105,13 +108,13 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
             <Serif size={18} style={{ paddingHorizontal: 12, marginBottom: 4 }}>Notifications{unread ? ` · ${unread} new` : ''}</Serif>
             {social.notices.length ? social.notices.slice(0, 15).map((n, i) => (
               <Pressable key={n.key} accessibilityRole="button"
-                onPress={() => go(n.kind === 'pinned' ? `/course/${n.courseId}` : n.kind === 'request' ? '/friends' : `/golfer/${n.who.username}`)}
+                onPress={() => go(n.kind === 'comment' || n.kind === 'reply' ? `/course/${n.courseId}?review=${n.reviewUser}` : n.kind === 'pinned' ? `/course/${n.courseId}` : n.kind === 'request' ? '/friends' : `/golfer/${n.who.username}`)}
                 style={({ pressed }) => ({ flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.bg : 'transparent' })}>
                 <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 8, backgroundColor: i < unread ? c.meh : 'transparent' }} />
                 <Body size={14} style={{ flex: 1 }}>{noticeText(n, id => course(id).name)}</Body>
                 <Body muted size={12}>{ago(n.at)}</Body>
               </Pressable>
-            )) : <Body muted size={14} style={{ paddingHorizontal: 12 }}>Nothing yet. Friend requests, and courses your friends pin, show up here.</Body>}
+            )) : <Body muted size={14} style={{ paddingHorizontal: 12 }}>Nothing yet. Friend requests, comments on your reviews and courses your friends pin show up here.</Body>}
             <View style={{ height: 1, backgroundColor: c.line, marginVertical: 12 }} />
             <Row label="Sign out" onPress={() => { close(); supabase.auth.signOut(); }} />
           </> : <>

@@ -27,9 +27,9 @@ export function Serif({ children, size = 19, style, numberOfLines }: { children:
   const c = useColors();
   return <Text numberOfLines={numberOfLines} style={[{ fontFamily: serifMed, fontSize: size, color: c.ink }, style]}>{children}</Text>;
 }
-export function Body({ children, muted, size = 16, style, onPress }: { children: ReactNode; muted?: boolean; size?: number; style?: TextStyle; onPress?: () => void }) {
+export function Body({ children, muted, size = 16, style, onPress, numberOfLines }: { children: ReactNode; muted?: boolean; size?: number; style?: TextStyle; onPress?: () => void; numberOfLines?: number }) {
   const c = useColors();
-  return <Text onPress={onPress} suppressHighlighting style={[{ fontSize: size, lineHeight: size * 1.45, color: muted ? c.mut : c.ink }, style]}>{children}</Text>;
+  return <Text numberOfLines={numberOfLines} onPress={onPress} suppressHighlighting style={[{ fontSize: size, lineHeight: size * 1.45, color: muted ? c.mut : c.ink }, style]}>{children}</Text>;
 }
 
 export function Button({ title, onPress, kind = 'primary', disabled, busy, style }: { title: string; onPress?: () => void; kind?: 'primary' | 'ghost'; disabled?: boolean; busy?: boolean; style?: ViewStyle }) {

@@ -2,6 +2,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { PhotoGrid } from '../../components/photos';
+import { CourseReviews } from '../../components/reviews';
 import { Body, Button, Card, Chip, Pill, Serif, Title } from '../../components/ui';
 import { deletePhoto, listPhotos, type Photo } from '../../lib/photos';
 import { useStore } from '../../lib/store';
@@ -10,19 +11,17 @@ import { serif, useColors } from '../../lib/theme';
 import { f1, plural, TYPES, where } from '../../lib/types';
 import { tap } from '../../lib/feel';
 
-type Review = { user_id: string; body: string; is_public: boolean; updated_at: string };
+type Club = { premium: boolean; history: string | null; booking_url: string | null };
 
 export default function CourseScreen() {
   const c = useColors();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, review } = useLocalSearchParams<{ id: string; review?: string }>();
   const { course, courses, ready, mine, world, session, reload, launched, bucket, toggleBucket, social, hero, addCourse } = useStore();
   const co = course(id);
   const uid = session?.user.id;
   const mr = mine.find(x => x.course_id === id);
   const wi = world.findIndex(x => x.course_id === id);
   const wr = wi >= 0 ? world[wi] : null;
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [friendPins, setFriendPins] = useState<{ user_id: string; score: number; band: string; rank: number }[]>([]);
   const [bucketErr, setBucketErr] = useState('');
@@ -49,22 +48,24 @@ export default function CourseScreen() {
   const loadPhotos = useCallback(() => { listPhotos({ courseId: id, limit: 40 }).then(setPhotos).catch(() => setPhotos([])); }, [id]);
   useFocusEffect(useCallback(() => { loadPhotos(); }, [loadPhotos]));
 
+  // Club extras (history, gallery, booking link) for courses with a club profile.
+  const [club, setClub] = useState<Club | null>(null);
+  const [clubPhotos, setClubPhotos] = useState<string[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
   useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from('reviews').select('user_id,body,is_public,updated_at').eq('course_id', id).order('updated_at', { ascending: false }).limit(50);
-      const list = (data ?? []) as Review[];
-      setReviews(list);
-      const ids = [...new Set(list.map(r => r.user_id))];
-      if (ids.length) {
-        const { data: ps } = await supabase.from('profiles').select('id,username,display_name').in('id', ids);
-        setNames(Object.fromEntries((ps ?? []).map(p => [p.id, p.display_name || `@${p.username}`])));
-      }
-    })();
-  }, [id, mine]);
+    setClub(null); setClubPhotos([]);
+    supabase.from('club_profiles').select('premium,history,booking_url').eq('course_id', id).maybeSingle().then(({ data }) => {
+      if (!data?.premium) return;
+      setClub(data as Club);
+      supabase.storage.from('course-heroes').list(`club/${id}`, { limit: 24 }).then(({ data: files }) => setClubPhotos((files ?? [])
+        .filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => supabase.storage.from('course-heroes').getPublicUrl(`club/${id}/${f.name}`).data.publicUrl)));
+    }, () => {});
+  }, [id]);
 
   let book = '';
-  if (co.booking_url?.startsWith('https://')) {
-    try { const u = new URL(co.booking_url); u.searchParams.set('utm_source', 'pinned'); u.searchParams.set('utm_medium', 'referral'); book = u.href; } catch { book = ''; }
+  const bookUrl = club?.booking_url || co.booking_url;
+  if (bookUrl?.startsWith('https://')) {
+    try { const u = new URL(bookUrl); u.searchParams.set('utm_source', 'pinned'); u.searchParams.set('utm_medium', 'referral'); book = u.href; } catch { book = ''; }
   }
   const openBooking = () => {
     supabase.from('booking_clicks').insert({ course_id: id, user_id: uid ?? null }).then(() => {});
@@ -121,13 +122,18 @@ export default function CourseScreen() {
           );
         })}
       </> : null}
+      {club?.history ? <>
+        <Serif size={22} style={{ marginTop: 10 }}>The club</Serif>
+        <Body style={{ fontFamily: serif, fontSize: 17, lineHeight: 25 }} numberOfLines={showHistory ? undefined : 6}>{club.history}</Body>
+        {club.history.length > 400 ? <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => setShowHistory(v => !v)}>{showHistory ? 'Show less' : 'Read more'}</Body> : null}
+      </> : null}
+      {clubPhotos.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {clubPhotos.map(u => <Image key={u} source={{ uri: u }} style={{ width: 220, height: 150, borderRadius: 12, backgroundColor: c.line }} />)}
+        </ScrollView>
+      ) : null}
       <Serif size={22} style={{ marginTop: 10 }}>Reviews</Serif>
-      {reviews.length ? reviews.map(r => (
-        <View key={r.user_id} style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 12, gap: 4 }}>
-          <Body style={{ fontWeight: '700' }}>{r.user_id === uid ? 'You' : names[r.user_id] ?? 'A golfer'}{r.is_public ? '' : ' · only you'}</Body>
-          <Body style={{ fontFamily: serif, fontSize: 17 }}>{r.body}</Body>
-        </View>
-      )) : <Body muted>No reviews yet.</Body>}
+      <CourseReviews courseId={id} uid={uid} open={review} refreshKey={mine} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
         <Serif size={22} style={{ flexGrow: 1 }}>Photos</Serif>
         <Button kind="ghost" title="Add a photo" onPress={() => router.push(uid ? { pathname: '/add-photo', params: { course: id } } : '/auth')} />

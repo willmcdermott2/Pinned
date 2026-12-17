@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { CourseRow } from '../../components/rows';
+import { TravelStats } from '../../components/travel';
 import { Body, Button, Card, Chip, Score, Serif, Title } from '../../components/ui';
 import { addFriend, removeFriend } from '../../lib/social';
 import { useStore } from '../../lib/store';
@@ -76,6 +77,7 @@ export default function Golfer() {
         {!me && uid ? <Card style={{ flex: 1, padding: 14 }}><Title size={30}>{common.length}</Title><Body muted size={13}>played by you both</Body></Card> : null}
         <Card style={{ flex: 1, padding: 14 }}><Title size={30}>{types.length}</Title><Body muted size={13}>course types</Body></Card>
       </View>
+      <TravelStats pins={pins} course={course} who={me ? 'You' : (p.display_name || '@' + p.username)} />
       <Card style={{ gap: 4 }}>
         <Serif size={24}>{type === 'All' ? `${me ? 'My' : `${nameOf(p)}'s`} ranking` : `${type} courses`}</Serif>
         {types.length > 1 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 10 }}>

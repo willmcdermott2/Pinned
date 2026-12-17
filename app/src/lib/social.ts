@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import type { Band, Profile } from './types';
 
 export type Friendship = { requester: string; addressee: string; status: 'pending' | 'accepted'; created_at: string; responded_at?: string | null };
-export type Notice = { key: string; at: string; kind: 'request' | 'accepted' | 'pinned'; who: Profile; courseId?: string; band?: Band };
+export type Notice = { key: string; at: string; kind: 'request' | 'accepted' | 'pinned' | 'comment' | 'reply'; who: Profile; courseId?: string; band?: Band; reviewUser?: string; text?: string };
 export type Social = {
   friends: Profile[];
   incoming: Profile[];
@@ -20,7 +20,10 @@ export async function loadSocial(uid: string): Promise<Social> {
   if (error) throw error;
   const rows = (data ?? []) as Friendship[];
   const other = (f: Friendship) => (f.requester === uid ? f.addressee : f.requester);
-  const ids = [...new Set(rows.map(other))];
+  // Comments on my reviews and replies to my comments (empty until the comments step is run).
+  const cm = await supabase.rpc('my_comment_notices');
+  const comments = (cm.error ? [] : cm.data ?? []) as { id: string; review_user: string; course_id: string; user_id: string; body: string; created_at: string; kind: 'comment' | 'reply' }[];
+  const ids = [...new Set([...rows.map(other), ...comments.map(x => x.user_id)])];
   const { data: ps } = ids.length ? await supabase.from('profiles').select(PROFILE_COLS).in('id', ids) : { data: [] };
   const people = new Map(((ps ?? []) as Profile[]).map(p => [p.id, p]));
   const who = (id: string) => people.get(id) ?? { id, username: 'golfer', display_name: null };
@@ -40,6 +43,7 @@ export async function loadSocial(uid: string): Promise<Social> {
     ...((pins ?? []) as { user_id: string; course_id: string; band: Band; updated_at: string }[]).map(p => ({
       key: `p:${p.user_id}:${p.course_id}:${p.updated_at}`, at: p.updated_at, kind: 'pinned' as const, who: who(p.user_id), courseId: p.course_id, band: p.band,
     })),
+    ...comments.map(x => ({ key: `c:${x.id}`, at: x.created_at, kind: x.kind, who: who(x.user_id), courseId: x.course_id, reviewUser: x.review_user, text: x.body })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
 
   const st = new Map<string, 'friend' | 'incoming' | 'outgoing'>([

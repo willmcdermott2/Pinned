@@ -61,7 +61,7 @@ export function FriendsFeed() {
         const co = course(i.courseId);
         const name = nameOf(i.who);
         return (
-          <Pressable key={i.key} onPress={() => router.push(`/course/${i.courseId}`)} accessibilityRole="button"
+          <Pressable key={i.key} onPress={() => router.push(i.kind === 'review' ? `/course/${i.courseId}?review=${i.who.id}` : `/course/${i.courseId}`)} accessibilityRole="button"
             style={({ pressed }) => ({ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line, opacity: pressed ? 0.7 : 1 })}>
             {i.kind === 'photo' && i.photo.url
               ? <Image source={{ uri: i.photo.url }} style={{ width: 54, height: 54, borderRadius: 12, backgroundColor: c.soft }} />
