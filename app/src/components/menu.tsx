@@ -1,6 +1,7 @@
 import { router, type Href } from 'expo-router';
+import { PRIVACY_URL } from '../lib/links';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Linking, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Notice } from '../lib/social';
 import { useStore } from '../lib/store';
@@ -127,6 +128,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
               </Pressable>
             )) : <Body muted size={14} style={{ paddingHorizontal: 12 }}>Nothing yet. Friend requests, comments on your reviews and courses your friends pin show up here.</Body>}
             <View style={{ height: 1, backgroundColor: c.line, marginVertical: 12 }} />
+            <Row label="Send feedback" onPress={() => go('/feedback')} />
             <Row label="Sign out" onPress={() => { close(); supabase.auth.signOut(); }} />
           </> : <>
             <View style={{ height: 1, backgroundColor: c.line, marginVertical: 12 }} />
@@ -143,6 +145,9 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
               </Pressable>
             ))}
           </View>
+          <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" style={{ paddingHorizontal: 12, paddingTop: 18 }}>
+            <Body muted size={13} style={{ textDecorationLine: 'underline' }}>Privacy policy</Body>
+          </Pressable>
         </ScrollView>
       </Animated.View>
     </Modal>

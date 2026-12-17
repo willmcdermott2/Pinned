@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text } from 'react-native';
 import { Body, Button, Field, Title } from '../components/ui';
+import { PRIVACY_URL } from '../lib/links';
 import { supabase } from '../lib/supabase';
 import { useColors } from '../lib/theme';
 
@@ -56,6 +57,7 @@ export default function Auth() {
         <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry textContentType={up ? 'newPassword' : 'password'} onSubmitEditing={submit} />
         <Button title={up ? 'Create account' : 'Sign in'} onPress={submit} busy={busy} disabled={!email || !password} />
         {msg ? <Body muted>{msg}</Body> : null}
+        {up ? <Body muted size={13}>By creating an account you agree to how we use your data, set out in our <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(PRIVACY_URL)}>privacy policy</Text>.</Body> : null}
         <Pressable onPress={() => { setMode(up ? 'signin' : 'signup'); setMsg(''); }} accessibilityRole="button" style={{ paddingVertical: 8 }}>
           <Text style={{ color: c.ink, fontSize: 15 }}>{up ? 'Already have an account? ' : "Don't have an account yet? "}<Text style={{ fontWeight: '700', textDecorationLine: 'underline' }}>{up ? 'Sign in' : 'Create one'}</Text></Text>
         </Pressable>

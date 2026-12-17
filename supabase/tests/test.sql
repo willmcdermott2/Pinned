@@ -426,4 +426,25 @@ do $$ begin
   begin update pin_tags set course_id='muirfield'; raise exception 'changed course'; exception when insufficient_privilege then null; end;
 end $$;
 commit;
+-- Feedback and account deletion
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',true);
+insert into feedback(message, platform) values ('Love it', 'ios');
+do $$ begin
+  begin perform 1 from feedback; raise exception 'read feedback'; exception when insufficient_privilege then null; end;
+  begin insert into feedback(message, user_id) values ('spoof', '11111111-1111-1111-1111-111111111111'); raise exception 'spoofed sender'; exception when insufficient_privilege then null; end;
+end $$;
+select delete_my_account();
+commit;
+do $$ begin
+  assert not exists (select 1 from auth.users where id = '33333333-3333-3333-3333-333333333333'), 'account deleted';
+  assert not exists (select 1 from profiles where id = '33333333-3333-3333-3333-333333333333'), 'profile gone';
+  assert not exists (select 1 from friendships where '33333333-3333-3333-3333-333333333333' in (requester, addressee)), 'friendships gone';
+  assert (select count(*) from feedback where user_id is null) = 1, 'feedback kept, sender forgotten';
+  assert exists (select 1 from auth.users where id = '11111111-1111-1111-1111-111111111111'), 'others untouched';
+end $$;
+begin; set local role anon; select set_config('request.jwt.claim.sub','',true);
+do $$ begin
+  begin perform delete_my_account(); raise exception 'anon deleted'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
 select 'ALL TESTS PASSED' as result;
