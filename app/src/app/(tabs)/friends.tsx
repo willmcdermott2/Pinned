@@ -69,6 +69,10 @@ export default function Friends() {
         {msg ? <Body muted size={14}>{msg}</Body> : null}
       </Card>
       <InviteCard profile={profile} />
+      {social.friends.length ? <Pressable onPress={() => router.push({ pathname: '/leaderboards', params: { scope: 'friends' } })} accessibilityRole="button"
+        style={({ pressed }) => ({ paddingVertical: 14, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+        <Body size={15}><Body size={15} style={{ fontWeight: '600' }}>Leaderboards</Body>  ·  who among your friends has played the most ›</Body>
+      </Pressable> : null}
 
       {social.incoming.length ? <Card style={{ gap: 2 }}>
         <Serif size={21}>Friend requests</Serif>

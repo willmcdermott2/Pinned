@@ -5,6 +5,7 @@ import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { Body, Button, Chip, Field, Serif, Title } from '../components/ui';
 import { uploadMany, type Visibility } from '../lib/photos';
 import { useStore } from '../lib/store';
+import { searchCourses } from '../lib/search';
 import { useColors } from '../lib/theme';
 import { where } from '../lib/types';
 
@@ -16,14 +17,14 @@ export default function AddPhoto() {
   const [q, setQ] = useState('');
   const [imgs, setImgs] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [caption, setCaption] = useState('');
-  const [vis, setVis] = useState<Visibility>('public');
+  const [vis, setVis] = useState<Visibility>('friends');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
   const options = useMemo(() => {
-    const ql = q.toLowerCase();
     const pinnedIds = new Set(mine.map(r => r.course_id));
-    const all = [...courses.values()].filter(x => !ql || `${x.name} ${where(x)}`.toLowerCase().includes(ql));
+    if (q.trim()) return searchCourses(courses.values(), q, { limit: 30, boost: x => (pinnedIds.has(x.id) ? 3 : 0) });
+    const all = [...courses.values()];
     return [...all.filter(x => pinnedIds.has(x.id)), ...all.filter(x => !pinnedIds.has(x.id))].slice(0, 30);
   }, [q, courses, mine]);
 

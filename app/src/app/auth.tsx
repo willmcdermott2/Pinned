@@ -1,10 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Chip } from '../components/ui';
+import { pendingInvite } from '../lib/invites';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Body, Button, Field, Title } from '../components/ui';
 import { PRIVACY_URL } from '../lib/links';
 import { supabase } from '../lib/supabase';
 import { useColors } from '../lib/theme';
+
+const HEARD = ['A friend or playing partner', 'My golf club', 'Instagram', 'TikTok', 'Facebook', 'X (Twitter)', 'YouTube', 'A podcast', 'Searching online', 'The App Store', 'Somewhere else'];
 
 export default function Auth() {
   const c = useColors();
@@ -16,6 +20,12 @@ export default function Auth() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const up = mode === 'signup';
+  // Where they heard about pinned, for anyone who didn't come through a friend's invite link.
+  const [invited, setInvited] = useState(false);
+  const [heard, setHeard] = useState('');
+  const [heardOther, setHeardOther] = useState('');
+  useEffect(() => { pendingInvite().then(c => setInvited(!!c)); }, []);
+  const heardFrom = invited ? 'Invited by a friend' : heard === 'Somewhere else' ? (heardOther.trim() ? `Other: ${heardOther.trim()}` : 'Somewhere else') : heard;
 
   async function submit() {
     setMsg(''); setBusy(true);
@@ -24,11 +34,12 @@ export default function Auth() {
         const u = username.trim().toLowerCase();
         if (!/^[a-z0-9_]{3,20}$/.test(u)) return setMsg('Usernames are 3 to 20 lowercase letters, numbers or underscores.');
         if (password.length < 8) return setMsg('Use at least 8 characters for your password.');
+        if (!heardFrom) return setMsg('Let us know where you heard about pinned.');
         const { data: taken } = await supabase.from('profiles').select('id').eq('username', u).maybeSingle();
         if (taken) return setMsg('That username is taken. Try another.');
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(), password,
-          options: { data: { username: u }, emailRedirectTo: Platform.OS === 'web' ? window.location.origin : 'pinned://' },
+          options: { data: { username: u, heard_from: heardFrom }, emailRedirectTo: Platform.OS === 'web' ? window.location.origin : 'pinned://' },
         });
         if (error) return setMsg(error.message);
         if (!data.session) { setMode('signin'); return setMsg(`Check ${email.trim()} for a link to confirm your account, then sign in here.`); }
@@ -55,6 +66,13 @@ export default function Auth() {
         {up && <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} placeholder="lowercase, 3 to 20 letters" maxLength={20} textContentType="username" />}
         <Field label={up ? 'Email' : 'Email or username'} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType={up ? 'email-address' : 'default'} textContentType={up ? 'emailAddress' : 'username'} autoComplete={up ? 'email' : 'username'} />
         <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry textContentType={up ? 'newPassword' : 'password'} onSubmitEditing={submit} />
+        {up && !invited ? <View style={{ gap: 8 }}>
+          <Text style={{ fontWeight: '600', fontSize: 15, color: c.ink }}>Where did you hear about pinned?</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {HEARD.map(h => <Chip key={h} label={h} on={heard === h} onPress={() => setHeard(h)} />)}
+          </View>
+          {heard === 'Somewhere else' ? <Field label="Where?" value={heardOther} onChangeText={setHeardOther} maxLength={100} placeholder="Optional" /> : null}
+        </View> : null}
         <Button title={up ? 'Create account' : 'Sign in'} onPress={submit} busy={busy} disabled={!email || !password} />
         {msg ? <Body muted>{msg}</Body> : null}
         {up ? <Body muted size={13}>By creating an account you agree to how we use your data, set out in our <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(PRIVACY_URL)}>privacy policy</Text>.</Body> : null}

@@ -10,6 +10,7 @@ const ease = (x: number) => 1 - Math.pow(1 - clamp(x), 3);
  * Opening animation: a ball on a tee peg lifts into the pin, the tee stretches into the
  * middle line, then the other two lines draw in, leaving the logo. Same 44-unit grid as Logo.
  */
+// While it shows it takes every touch, so nothing underneath (the menu's swipe included) reacts.
 export function Intro({ onDone, onDrawn, fontsReady, appReady = true }: { onDone: () => void; onDrawn?: () => void; fontsReady: boolean; appReady?: boolean }) {
   const c = useColors();
   const [t, setT] = useState(0);
@@ -50,7 +51,7 @@ export function Intro({ onDone, onDrawn, fontsReady, appReady = true }: { onDone
   const stemTop = cy + r;
   const S = 3;
   return (
-    <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', opacity: fade, zIndex: 100 }}>
+    <Animated.View pointerEvents="auto" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', opacity: fade, zIndex: 100 }}>
       <View accessible accessibilityLabel="pinned" style={{ alignItems: 'center', gap: 14 }}>
         <Svg width={132} height={132} viewBox="0 0 44 44" fill="none" stroke={c.ink} strokeWidth={S} strokeLinecap="butt">
           {pT < 1 ? (

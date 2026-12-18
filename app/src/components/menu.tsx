@@ -43,10 +43,13 @@ const ago = (iso: string) => {
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
 
-// Lets a swipe anywhere open the menu of the screen in view.
+// Lets a swipe anywhere open the menu of the screen in view. Off until the opening screen has gone,
+// so a swipe while pinned loads does nothing.
 const openers = new Set<() => void>();
+let enabled = false;
+export const setMenuEnabled = (on: boolean) => { enabled = on; };
 export const onOpenMenu = (f: () => void) => { openers.add(f); return () => { openers.delete(f); }; };
-export const openMenu = () => openers.forEach(f => f());
+export const openMenu = () => { if (enabled) openers.forEach(f => f()); };
 
 export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const c = useColors();
@@ -69,6 +72,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
   const fade = x.interpolate({ inputRange: [-W, 0], outputRange: [0, 1] });
 
   const nav: [string, Href, string?][] = session ? [
+    ['My profile', '/profile'],
     ['Home', '/'],
     ['Friends feed', '/feed'],
     ['Top 100', '/world'],
@@ -77,10 +81,9 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
     ['Course feed', '/course-feed'],
     ['Groups', '/groups'],
     ['Friends', '/friends', social.incoming.length ? String(social.incoming.length) : undefined],
+    ['Leaderboards', '/leaderboards'],
     ['Gallery', '/photos'],
-    ['Add photos', '/add-photo'],
-    ['My profile', '/profile'],
-    ...(wrapped.open ? [['Wrapped', '/wrapped'] as [string, Href]] : []),
+    ...(wrapped.open ? [[`Wrapped ${new Date().getFullYear()}`, '/wrapped'] as [string, Href]] : []),
     ['Hidden gems', '/gems'],
   ] : [['Home', '/'], ['Top 100', '/world'], ['Map', '/map'], ['Hidden gems', '/gems'], ['Gallery', '/photos']];
 

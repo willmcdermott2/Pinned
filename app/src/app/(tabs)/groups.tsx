@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Switch, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { Screen } from '../../components/screen';
 import { SkeletonRows } from '../../components/skeleton';
 import { Body, Button, Card, Field, Serif, Title } from '../../components/ui';
@@ -84,9 +84,15 @@ export default function Groups() {
           <Serif size={21}>Start a group</Serif>
           <Field label="Name" value={name} onChangeText={setName} maxLength={60} placeholder="e.g. Royal Troon Tuesday Society" returnKeyType="done" />
           <Field label="About (optional)" value={desc} onChangeText={setDesc} maxLength={280} placeholder="Who it's for, when you play" returnKeyType="done" />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Switch value={!priv} onValueChange={v => setPriv(!v)} />
-            <Body style={{ flex: 1 }}>{priv ? 'Private: people join with the group code' : 'Public: anyone can find it and join'}</Body>
+          {/* Private is the default; whichever is chosen shows in green. */}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {([[true, 'Private', 'People join with the group code'], [false, 'Public', 'Anyone can find it and join']] as [boolean, string, string][]).map(([v, l, d]) => (
+              <Pressable key={l} onPress={() => setPriv(v)} accessibilityRole="radio" accessibilityState={{ checked: priv === v }}
+                style={{ flex: 1, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: priv === v ? c.goodInk : c.line, backgroundColor: priv === v ? c.good : 'transparent', gap: 2 }}>
+                <Body style={{ fontWeight: '700', color: priv === v ? c.goodInk : c.ink }}>{priv === v ? '✓ ' : ''}{l}</Body>
+                <Body muted size={13}>{d}</Body>
+              </Pressable>
+            ))}
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button title="Create group" disabled={name.trim().length < 2} busy={busy} onPress={() => go(() => createGroup(name, desc, priv))} />

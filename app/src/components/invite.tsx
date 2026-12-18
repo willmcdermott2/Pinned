@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { inviteLink } from '../lib/invites';
 import { Linking, Platform, Pressable, Share, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { tap } from '../lib/feel';
@@ -6,18 +7,17 @@ import { serif, serifItalic, useColors } from '../lib/theme';
 import { Avatar } from './avatar';
 import { Logo } from './ui';
 
-const SITE = 'https://pinned-opal-three.vercel.app';
-
 /** Invite people you play with: your link, quick ways to send it, and a QR code for the clubhouse. */
 export function InviteCard({ profile }: { profile: { username: string; display_name?: string | null; avatar_path?: string | null } | null }) {
   const c = useColors();
   const [qr, setQr] = useState(false);
   const [msg, setMsg] = useState('');
-  if (!profile) return null;
-  const base = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : SITE;
-  const url = `${base}/golfer/${profile.username}`;
-  const text = `I'm ranking the golf courses I've played on pinned. Join me and add me as a friend: ${url}`;
-  const shown = url.replace(/^https?:\/\//, '');
+  // The link carries your invite code: whoever signs up through it becomes your friend straight away.
+  const [url, setUrl] = useState('');
+  useEffect(() => { if (profile) inviteLink(profile.username).then(setUrl, () => {}); }, [profile?.username]);
+  if (!profile || !url) return null;
+  const text = `I'm ranking the golf courses I've played on pinned. Join me and we'll be friends on there straight away: ${url}`;
+  const shown = url.replace(/^https?:\/\//, '').replace(/\?invite=.*$/, '');
   const web = Platform.OS === 'web';
 
   const open = (u: string) => { tap(); Linking.openURL(u).catch(() => setMsg("Couldn't open that app.")); };
@@ -48,7 +48,7 @@ export function InviteCard({ profile }: { profile: { username: string; display_n
           <Text style={{ fontFamily: serif, fontSize: 28, lineHeight: 32, color: c.bg }}>Invite your playing partners</Text>
         </View>
       </View>
-      <Text style={{ color: c.bg, opacity: 0.8, fontSize: 15, lineHeight: 22 }}>Send them your link. When they join, you'll see each other's rankings, tag each other in rounds and plan trips together.</Text>
+      <Text style={{ color: c.bg, opacity: 0.8, fontSize: 15, lineHeight: 22 }}>Send them your link. When they join through it you're friends straight away, so you'll see each other's rankings, tag each other in rounds and plan trips together.</Text>
       <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel="Copy your invite link"
         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,0.08)' }}>
         <Text numberOfLines={1} style={{ flex: 1, color: c.bg, fontSize: 15 }}>{shown}</Text>

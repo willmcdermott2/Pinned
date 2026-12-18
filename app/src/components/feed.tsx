@@ -13,15 +13,15 @@ import { Body, Card, Serif } from './ui';
 // A round a friend played (with how they rated the course and their review), or a photo they added.
 // Ordered by the day of the round, not the day it was posted.
 type Item =
-  | { key: string; day: string; at: string; kind: 'round'; who: Profile; courseId: string; band?: string; score?: number; review?: string; again: boolean }
+  | { key: string; day: string; at: string; kind: 'round'; who: Profile; courseId: string; band?: string; score?: number; review?: string; again: boolean; precision?: string }
   | { key: string; day: string; at: string; kind: 'photo'; who: Profile; courseId: string; photo: Photo };
 
 async function loadFeed(friendIds: string[], who: (id: string) => Profile | undefined, limit: number): Promise<Item[]> {
   const [rounds, photos] = await Promise.all([
-    supabase.from('rounds').select('id,user_id,course_id,played_on,created_at').in('user_id', friendIds).order('played_on', { ascending: false }).limit(limit),
+    supabase.from('rounds').select('*').in('user_id', friendIds).order('played_on', { ascending: false }).limit(limit),
     listPhotos({ userIds: friendIds, limit: Math.min(20, limit) }).catch(() => [] as Photo[]),
   ]);
-  type R = { id: string; user_id: string; course_id: string; played_on: string; created_at: string };
+  type R = { id: string; user_id: string; course_id: string; played_on: string; created_at: string; played_precision?: string };
   let rs = (rounds.error ? [] : rounds.data ?? []) as R[];
   // Before rounds were switched on: fall back to dated pins.
   if (rounds.error) {
@@ -41,7 +41,7 @@ async function loadFeed(friendIds: string[], who: (id: string) => Profile | unde
   const items: Item[] = [
     ...rs.map(r => {
       const k = `${r.user_id}:${r.course_id}`, s = sc.get(k);
-      return { key: `r:${r.id}`, day: r.played_on, at: r.created_at, kind: 'round' as const, who: who(r.user_id)!, courseId: r.course_id, band: s?.band, score: s ? Number(s.score) : undefined, review: rv.get(k), again: firstDay.get(k)! < r.played_on };
+      return { key: `r:${r.id}`, day: r.played_on, at: r.created_at, kind: 'round' as const, who: who(r.user_id)!, courseId: r.course_id, band: s?.band, score: s ? Number(s.score) : undefined, review: rv.get(k), again: firstDay.get(k)! < r.played_on, precision: r.played_precision };
     }),
     ...photos.map(p => ({ key: `ph:${p.id}`, day: p.created_at.slice(0, 10), at: p.created_at, kind: 'photo' as const, who: who(p.user_id)!, courseId: p.course_id, photo: p })),
   ];
@@ -89,7 +89,7 @@ export function FriendsFeed({ full }: { full?: boolean } = {}) {
                 <Body size={15} style={{ fontWeight: '600' }}>{name}</Body>
                 {i.kind === 'round' ? ` ${i.again ? 'went back to' : 'played'} ${co.name}` : ` added a photo of ${co.name}`}
               </Body>
-              <Body muted size={13} style={{ fontFamily: serifItalic }}>{longDate(i.day)}{i.kind === 'round' && i.score != null ? `  ·  scored it ${f1(i.score)}` : ''}</Body>
+              <Body muted size={13} style={{ fontFamily: serifItalic }}>{longDate(i.day, i.kind === 'round' ? i.precision : null)}{i.kind === 'round' && i.score != null ? `  ·  scored it ${f1(i.score)}` : ''}</Body>
               {i.kind === 'round' && i.review ? <Body muted size={14} style={{ fontFamily: serif }}>“{i.review.length > 140 ? i.review.slice(0, 137) + '…' : i.review}”</Body> : null}
               {i.kind === 'photo' && i.photo.caption ? <Body muted size={14}>{i.photo.caption}</Body> : null}
             </View>

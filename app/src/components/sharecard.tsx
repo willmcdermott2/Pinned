@@ -1,6 +1,7 @@
 import { forwardRef, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { shareCard } from '../lib/share';
+import { useStore } from '../lib/store';
 import { serif, serifItalic, serifMed, useColors } from '../lib/theme';
 import { Body, Button, Logo } from './ui';
 
@@ -44,7 +45,7 @@ export function CardRows({ rows }: { rows: { name: string; sub?: string; score?:
 }
 
 /** Preview a card and share it. */
-export function ShareSheet({ open, onClose, name, text, children }: { open: boolean; onClose: () => void; name: string; text: string; children: (ref: React.RefObject<any>) => ReactNode }) {
+export function ShareSheet({ open, onClose, name, text, children, header }: { open: boolean; onClose: () => void; name: string; text: string; children: (ref: React.RefObject<any>) => ReactNode; header?: ReactNode }) {
   const c = useColors();
   const ref = useRef<any>(null);
   const [busy, setBusy] = useState(false);
@@ -63,6 +64,7 @@ export function ShareSheet({ open, onClose, name, text, children }: { open: bool
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: 'rgba(15,15,13,0.6)' }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 16 }}>
+          {header ? <View style={{ width: Math.min(400, win.width - 40), backgroundColor: c.card, borderRadius: 18, padding: 12, gap: 8 }}>{header}</View> : null}
           <View style={{ width: 360 * k, height: 450 * k, borderRadius: 14 * k, overflow: 'hidden' }}>
             <View style={{ width: 360, height: 450, transform: [{ translateX: -180 * (1 - k) }, { translateY: -225 * (1 - k) }, { scale: k }] }}>{children(ref)}</View>
           </View>
@@ -74,5 +76,19 @@ export function ShareSheet({ open, onClose, name, text, children }: { open: bool
         </ScrollView>
       </View>
     </Modal>
+  );
+}
+
+/** "My bucket list" as a card to share: the ten most recently added, with where each one is. */
+export function BucketShare({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { bucket, course, profile } = useStore();
+  return (
+    <ShareSheet open={open} onClose={onClose} name="pinned-bucket-list" text="The golf courses on my bucket list, on pinned">
+      {ref => (
+        <CardFrame ref={ref} kicker={`${profile?.display_name || '@' + (profile?.username ?? '')} · ${bucket.length} to play`} title="My bucket list">
+          <CardRows rows={bucket.slice(0, 10).map(id => { const co = course(id); return { name: co.name, sub: [co.region || co.place, co.country].filter(Boolean).join(', ') || undefined }; })} />
+        </CardFrame>
+      )}
+    </ShareSheet>
   );
 }

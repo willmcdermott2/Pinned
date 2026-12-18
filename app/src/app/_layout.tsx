@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Intro } from '../components/intro';
 import { Welcome } from '../components/welcome';
+import { setMenuEnabled } from '../components/menu';
+import { InviteCatcher } from '../components/invitecatch';
 import { StoreProvider } from '../lib/store';
 import { useColors, useScheme } from '../lib/theme';
 
@@ -38,10 +40,12 @@ export default function Root() {
         <Stack.Screen name="compare/[username]" options={{ title: 'Compare', headerBackTitle: 'Back' }} />
         <Stack.Screen name="course-feed" options={{ title: 'Course feed', headerBackTitle: 'Back' }} />
         <Stack.Screen name="feed" options={{ title: 'Friends feed', headerBackTitle: 'Back' }} />
+        <Stack.Screen name="leaderboards" options={{ title: 'Leaderboards', headerBackTitle: 'Back' }} />
       </Stack>
       <Welcome active={!intro} />
+      <InviteCatcher />
     </StoreProvider> : null}
-    {intro ? <Intro fontsReady={loaded} appReady={dataReady} onDrawn={() => setDrawn(true)} onDone={() => { setDrawn(true); setIntro(false); }} /> : null}
+    {intro ? <Intro fontsReady={loaded} appReady={dataReady} onDrawn={() => setDrawn(true)} onDone={() => { setDrawn(true); setIntro(false); setMenuEnabled(true); }} /> : null}
     </View>
   );
 }

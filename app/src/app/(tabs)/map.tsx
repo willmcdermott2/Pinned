@@ -6,6 +6,7 @@ import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { Header, SwipeMenu } from '../../components/screen';
 import { Body, Button, Chip, Pill, Serif } from '../../components/ui';
 import { useStore } from '../../lib/store';
+import { searchCourses } from '../../lib/search';
 import { FEATURED_RANK } from '../../lib/featured';
 import { supabase } from '../../lib/supabase';
 import { bandColor, serif, useColors, type Colors } from '../../lib/theme';
@@ -43,7 +44,8 @@ function spaced(ds: Dot[], rank: Map<string, number>, r: number) {
 // The dots, drawn once per zoom step so panning only moves the view box.
 // Rings, all on a light centre: blue for courses you've played, gold for your bucket list,
 // black for the Top 100 (with its number when you're close), plum for your own top 10, green for everything else.
-const Dots = memo(function Dots({ dots, r, c, mine, bucket, top, myTop, labels, sel }: { dots: Dot[]; r: number; c: Colors; mine: Map<string, PinScore>; bucket: Set<string>; top: Map<string, number>; myTop: Map<string, number>; labels: boolean; sel: string | null }) {
+// One number per dot: your own top 10 numbers show only under "Your top 10"; everywhere else the Top 100's.
+const Dots = memo(function Dots({ dots, r, c, mine, bucket, top, myTop, labels, sel, showMine }: { dots: Dot[]; r: number; c: Colors; mine: Map<string, PinScore>; bucket: Set<string>; top: Map<string, number>; myTop: Map<string, number>; labels: boolean; sel: string | null; showMine: boolean }) {
   const plain: Dot[] = [], ranked: Dot[] = [], marked: Dot[] = [];
   for (const d of dots) (mine.has(d.co.id) || bucket.has(d.co.id) ? marked : top.has(d.co.id) ? ranked : plain).push(d);
   return (
@@ -51,10 +53,10 @@ const Dots = memo(function Dots({ dots, r, c, mine, bucket, top, myTop, labels, 
       {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.5} fill={c.card} stroke={c.course} strokeWidth={r * 0.8} />)}
       {ranked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.8} fill={c.card} stroke={c.ink} strokeWidth={r * 0.9} />)}
       {marked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={c.card} stroke={myTop.has(d.co.id) ? c.top10 : mine.has(d.co.id) ? c.played : c.gold} strokeWidth={r * (myTop.has(d.co.id) ? 1.1 : 0.9)} />)}
-      {labels && myTop.size ? spaced(dots.filter(d => myTop.has(d.co.id)), myTop, r).map(d => (
+      {labels && myTop.size && showMine ? spaced(dots.filter(d => myTop.has(d.co.id)), myTop, r).map(d => (
         <SvgText key={'m' + d.co.id} x={d.x + r * 2.6} y={d.y + r * 4.4} fontSize={r * 4.2} fontWeight="700" fill={c.top10}>{myTop.get(d.co.id)}</SvgText>
       )) : null}
-      {labels ? spaced(dots.filter(d => top.has(d.co.id)), top, r).map(d => (
+      {labels && !showMine ? spaced(dots.filter(d => top.has(d.co.id)), top, r).map(d => (
         <SvgText key={'n' + d.co.id} x={d.x + r * 2.6} y={d.y - r * 1.6} fontSize={r * 4.4} fontWeight="700" fill={c.ink}>{top.get(d.co.id)}</SvgText>
       )) : null}
       {sel ? (() => { const d = dots.find(x => x.co.id === sel); return d ? <Circle cx={d.x} cy={d.y} r={r * 3.4} fill="none" stroke={c.ink} strokeWidth={r * 0.7} /> : null; })() : null}
@@ -241,7 +243,9 @@ export default function MapScreen() {
 
   const matches = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    return ql.length < 2 ? [] : all.filter(d => `${d.co.name} ${where(d.co)}`.toLowerCase().includes(ql)).slice(0, 6);
+    if (ql.length < 2) return [];
+    const byId = new Map(all.map(d => [d.co.id, d]));
+    return searchCourses(all.map(d => d.co), q, { limit: 6 }).map(co => byId.get(co.id)!);
   }, [q, all]);
   const goTo = (d: Dot) => { setQ(''); setSel(d.co.id); zoomTo(Math.max(viewRef.current.z, 12 * boxZoom(UKIE_BOX)), d.x, d.y); };
 
@@ -279,15 +283,17 @@ export default function MapScreen() {
       <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 12, width: '100%', maxWidth: 1100, alignSelf: 'center', zIndex: 10 }}>
         <Header compact />
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Chip label={`All ${all.length.toLocaleString()}`} on={filter === 'all'} onPress={() => setFilter('all')} />
-          <Chip label={`Played ${mine.filter(m => course(m.course_id).lat != null).length}`} on={filter === 'played'} onPress={() => setFilter('played')} />
-          {myTop.size ? <Pressable onPress={() => setFilter('mytop')} accessibilityRole="button" accessibilityState={{ selected: filter === 'mytop' }}
-            style={{ minHeight: 40, borderRadius: 999, borderWidth: 1, paddingHorizontal: 15, justifyContent: 'center', borderColor: c.top10, backgroundColor: filter === 'mytop' ? c.top10 : 'transparent' }}>
-            <Text style={{ color: filter === 'mytop' ? '#fff' : c.top10, fontSize: 15, fontWeight: '600' }}>Your top {myTop.size}</Text>
-          </Pressable> : null}
-          <Chip label={`Bucket list ${bucket.length}`} on={filter === 'bucket'} onPress={() => setFilter('bucket')} />
-          {topRank.size ? <Chip label={launched ? 'Top 100' : 'Top 100 (provisional)'} on={filter === 'top'} onPress={() => setFilter('top')} /> : null}
-          <Chip label={place ? `${place.region ?? place.country} ×` : 'Countries & regions'} on={!!place} onPress={() => (place ? setPlace(null) : setRegionsOpen(true))} />
+          {/* Each filter in the colour of its rings on the map. */}
+          <ColorChip color={c.course} label={`All ${all.length.toLocaleString()}`} on={filter === 'all'} onPress={() => setFilter('all')} />
+          <ColorChip color={c.played} label={`Played ${mine.filter(m => course(m.course_id).lat != null).length}`} on={filter === 'played'} onPress={() => setFilter('played')} />
+          {myTop.size ? <ColorChip color={c.top10} label={`Your top ${myTop.size}`} on={filter === 'mytop'} onPress={() => setFilter('mytop')} /> : null}
+          <ColorChip color={c.gold} label={`Bucket list ${bucket.length}`} on={filter === 'bucket'} onPress={() => setFilter('bucket')} />
+          {topRank.size ? <ColorChip color={c.ink} label={launched ? 'Top 100' : 'Top 100 (provisional)'} on={filter === 'top'} onPress={() => setFilter('top')} /> : null}
+          <Pressable onPress={() => (place ? setPlace(null) : setRegionsOpen(true))} accessibilityRole="button" accessibilityLabel={place ? `Filtered to ${place.region ?? place.country}. Clear the filter` : 'Filter by country or region'}
+            style={{ minHeight: 40, borderRadius: 999, borderWidth: 1, borderStyle: place ? 'solid' : 'dashed', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6, borderColor: place ? c.accent : c.mut, backgroundColor: place ? c.accent : 'transparent' }}>
+            <FunnelIcon color={place ? c.onAccent : c.ink} />
+            <Text style={{ color: place ? c.onAccent : c.ink, fontSize: 15 }}>{place ? `${place.region ?? place.country}  ×` : 'Filter by country or region ▾'}</Text>
+          </Pressable>
         </View>
         <View style={{ zIndex: 5 }}>
           <TextInput value={q} onChangeText={setQ} placeholder="Find a course on the map" placeholderTextColor={c.mut} accessibilityLabel="Find a course on the map"
@@ -313,7 +319,7 @@ export default function MapScreen() {
               {upp < 1 ? REGIONS.filter(r => (r.box[2] - r.box[0]) / upp > 90 && r.label[0] > view.cx - vw / 2 && r.label[0] < view.cx + vw / 2 && r.label[1] > view.cy - vh / 2 && r.label[1] < view.cy + vh / 2).map(r => (
                 <SvgText key={r.name} x={r.label[0]} y={r.label[1]} fontSize={11 * upp} fill={c.mut} textAnchor="middle" fontStyle="italic" opacity={0.85}>{r.name.replace(/^County /, 'Co. ')}</SvgText>
               )) : null}
-              <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} top={topRank} myTop={myTop} labels={uppD < 0.9 || filter === 'top'} sel={sel} />
+              <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} top={topRank} myTop={myTop} labels={uppD < 0.9 || filter === 'top' || filter === 'mytop'} sel={sel} showMine={filter === 'mytop'} />
             </Svg>
             </Animated.View>
           )}
@@ -398,3 +404,16 @@ export default function MapScreen() {
     </SafeAreaView>
   );
 }
+
+function ColorChip({ color, label, on, onPress }: { color: string; label: string; on: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
+      style={{ minHeight: 40, borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 15, justifyContent: 'center', borderColor: color, backgroundColor: on ? color : 'transparent' }}>
+      <Text style={{ color: on ? (color === c.ink ? c.bg : '#fff') : color, fontSize: 15, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}
+const FunnelIcon = ({ color }: { color: string }) => (
+  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round"><Path d="M3 5h18l-7 8v6l-4 2v-8z" /></Svg>
+);

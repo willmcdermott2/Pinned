@@ -2,8 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { Screen } from '../../components/screen';
+import { CourseFeedList } from '../../components/coursefeed';
 import { Body, Button, Card, Chip, Pill, Serif, Title } from '../../components/ui';
 import { useStore } from '../../lib/store';
+import { matchScore } from '../../lib/search';
 import { serif, serifItalic, useColors } from '../../lib/theme';
 import { f1, plural, TYPES, where } from '../../lib/types';
 
@@ -15,7 +17,7 @@ export default function World() {
   const [refreshing, setRefreshing] = useState(false);
   const myRank = new Map(mine.map(r => [r.course_id, r.rank]));
   const rows = (type === 'All' ? world : world.filter(r => r.type === type)).slice(0, 100).map((r, i) => ({ ...r, pos: i + 1 }));
-  const shown = q ? rows.filter(r => `${r.name} ${where(r)}`.toLowerCase().includes(q.toLowerCase())) : rows;
+  const shown = q.trim() ? rows.filter(r => matchScore({ ...r, id: r.course_id, booking_url: null }, q) > 0) : rows;
 
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
   if (!session) return (
@@ -51,6 +53,7 @@ export default function World() {
             </View>
           ))}
         </Card>
+        <FeedBelow />
         <Pressable onPress={() => router.push('/gems')} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: 14, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
           <Body size={15}><Body size={15} style={{ fontFamily: serifItalic, fontSize: 17 }}>Hidden gems</Body>  ·  courses golfers love that few have played ›</Body>
         </Pressable>
@@ -86,9 +89,23 @@ export default function World() {
           </Pressable>
         )) : <Body muted style={{ textAlign: 'center', paddingVertical: 24 }}>{world.length ? 'No courses match.' : "No courses on the board yet. Pin the ones you've played to put the first names up."}</Body>}
       </Card>
+      <FeedBelow />
       <Pressable onPress={() => router.push('/gems')} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: 14, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
         <Body size={15}><Body size={15} style={{ fontFamily: serifItalic, fontSize: 17 }}>Hidden gems</Body>  ·  courses golfers love that few have played ›</Body>
       </Pressable>
     </Screen>
+  );
+}
+
+// The course feed under the ranking: movers and news from clubs.
+function FeedBelow() {
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Title size={28}>Course feed</Title>
+        <Body size={14} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/course-feed')}>Open ›</Body>
+      </View>
+      <CourseFeedList />
+    </View>
   );
 }

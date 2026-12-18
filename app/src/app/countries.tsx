@@ -1,12 +1,17 @@
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
+import { COUNTRY_SHAPES } from '../lib/countryshapes';
+import { REGIONS } from '../lib/regions';
+
+// Britain and Ireland are drawn from the county outlines, so each home nation fills on its own.
+const HOME = new Set(['England', 'Scotland', 'Wales', 'Northern Ireland', 'Ireland']);
 import { Body, Card, Serif, Title } from '../components/ui';
 import { useStore } from '../lib/store';
 import { serif, useColors } from '../lib/theme';
 import { plural } from '../lib/types';
-import { BORDERS, LAND, MAP_H, MAP_W, project } from '../lib/worldmap';
+import { BORDERS, COAST, LAND, MAP_H, MAP_W, project } from '../lib/worldmap';
 
 // Countries you've played golf in, ticked off on a world map, and the ones still to go.
 export default function Countries() {
@@ -32,9 +37,8 @@ export default function Countries() {
     return n;
   }, [courses]);
   const rest = [...all.keys()].filter(k => !played.some(([p]) => p === k)).sort();
-  const mid = (a: number[]) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
-  // Crop the map to where golf is: drop the far south and far north.
-  const vb = { x: 0, y: MAP_H * 0.08, w: MAP_W, h: MAP_H * 0.66 };
+  // Crop the map to where golf is: drop the far north and below southern Australia.
+  const vb = { x: 0, y: MAP_H * 0.08, w: MAP_W, h: MAP_H * 0.72 };
   const w = Math.min(width - 40, 1060), h = (w * vb.h) / vb.w, k = vb.w / w;
 
   return (
@@ -45,18 +49,12 @@ export default function Countries() {
       <Card style={{ padding: 8, overflow: 'hidden' }}>
         <Svg width={w - 16} height={h} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}>
           <Path d={LAND} fill={c.soft} stroke={c.line} strokeWidth={k * 0.8} />
+          <Path d={COAST} fill={c.soft} stroke={c.line} strokeWidth={k * 0.8} />
           <Path d={BORDERS} fill="none" stroke={c.mut} strokeOpacity={0.3} strokeWidth={k * 0.6} />
-          {played.map(([name, e]) => {
-            const x = mid(e.xs), y = mid(e.ys);
-            if (x == null || y == null) return null;
-            const r = k * 9;
-            return (
-              <G key={name}>
-                <Circle cx={x} cy={y} r={r} fill={c.played} />
-                <Path d={`M${x - r * 0.45},${y + r * 0.02} L${x - r * 0.1},${y + r * 0.38} L${x + r * 0.5},${y - r * 0.35}`} stroke="#fff" strokeWidth={r * 0.22} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                {played.length <= 25 ? <SvgText x={x + r * 1.3} y={y + r * 0.4} fontSize={k * 11} fill={c.ink}>{name}</SvgText> : null}
-              </G>
-            );
+          {/* Countries you've played, filled in the same blue as the ticks below. */}
+          {played.map(([name]) => {
+            const d = HOME.has(name) ? REGIONS.filter(r => r.country === name).map(r => r.d).join('') : COUNTRY_SHAPES[name];
+            return d ? <Path key={name} d={d} fill={c.played} stroke={c.played} strokeWidth={k * 0.6} strokeLinejoin="round" /> : null;
           })}
         </Svg>
       </Card>

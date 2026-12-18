@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { km } from '../lib/trips';
 import { Pressable, View } from 'react-native';
 import { longDate } from '../lib/dates';
 import { tap } from '../lib/feel';
@@ -9,7 +10,7 @@ import { supabase } from '../lib/supabase';
 import { serif, serifItalic, useColors } from '../lib/theme';
 import { nameOf, where } from '../lib/types';
 import { Avatar } from './avatar';
-import { Body, Button, Card, Serif, Title } from './ui';
+import { Body, Button, Card, Chip, Serif, Title } from './ui';
 import { useWrappedOpen } from '../lib/wrappedwindow';
 
 /** Rounds friends have tagged you in, waiting for your ranking. */
@@ -63,14 +64,34 @@ export function WrappedPrompt() {
   );
 }
 
-/** Courses you haven't played that golfers with similar taste loved, with a quick bucket-list add. */
+/** Courses you haven't played that golfers with similar taste loved, with a quick bucket-list add.
+ *  Split into "Near you" (within about 30 miles of your home club, or of where you play most if no home club is set) and
+ *  "Further afield". */
 export function Recommendations() {
   const c = useColors();
-  const { course, bucket, toggleBucket, mine } = useStore();
+  const { course, bucket, toggleBucket, mine, profile } = useStore();
   const [rows, setRows] = useState<{ course_id: string; golfers: number }[] | null>(null);
+  const [tab, setTab] = useState<'near' | 'far' | null>(null);
   useEffect(() => {
-    supabase.rpc('recommendations', { p_limit: 8 }).then(({ data, error }) => setRows(error ? [] : ((data ?? []) as any[])), () => setRows([]));
+    supabase.rpc('recommendations', { p_limit: 40 }).then(({ data, error }) => setRows(error ? [] : ((data ?? []) as any[])), () => setRows([]));
   }, [mine.length]);
+  // Where "near" is measured from: your home club, or else the middle of the courses you've played.
+  const base = useMemo(() => {
+    const h = profile?.home_course ? course(profile.home_course) : null;
+    if (h?.lat != null && h.lon != null) return h;
+    const pts = mine.map(r => course(r.course_id)).filter(x => x.lat != null && x.lon != null);
+    if (!pts.length) return null;
+    const mid = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    return { ...pts[0], lat: mid(pts.map(x => x.lat!)), lon: mid(pts.map(x => x.lon!)) };
+  }, [profile?.home_course, mine, course]);
+  const split = useMemo(() => {
+    const near: typeof rows = [], far: typeof rows = [];
+    for (const r of rows ?? []) {
+      const co = course(r.course_id);
+      (base && co.lat != null && co.lon != null && km(base, co) <= 48 ? near : far)!.push(r);
+    }
+    return { near: near!, far: far! };
+  }, [rows, base, course]);
   if (!rows) return null;
   if (!rows.length) return mine.length < 3 ? null : (
     <Card style={{ gap: 4 }}>
@@ -78,11 +99,19 @@ export function Recommendations() {
       <Body muted size={14}>As more golfers pin courses you've played, you'll see what people with similar taste loved.</Body>
     </Card>
   );
+  const which = tab ?? (split.near.length ? 'near' : 'far');
+  const shown = (base ? (which === 'near' ? split.near : split.far) : rows).slice(0, 6);
   return (
     <Card style={{ gap: 2 }}>
       <Serif size={22}>Recommended for you</Serif>
-      <Body muted size={14} style={{ marginBottom: 6 }}>Loved by golfers who rank courses like you do.</Body>
-      {rows.map(r => {
+      <Body muted size={14}>Loved by golfers who rank courses like you do.</Body>
+      <Body size={13} style={{ color: c.goodInk, fontWeight: '600', marginBottom: 6 }}>Unbiased: no club can pay to appear here.</Body>
+      {base ? <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
+        <Chip label={`Near you · ${split.near.length}`} on={which === 'near'} onPress={() => setTab('near')} />
+        <Chip label={`Further afield · ${split.far.length}`} on={which === 'far'} onPress={() => setTab('far')} />
+      </View> : null}
+      {!shown.length ? <Body muted size={14} style={{ paddingVertical: 8 }}>{which === 'near' ? 'Nothing close to home yet. Try further afield.' : 'Everything recommended for you is close to home.'}</Body> : null}
+      {shown.map(r => {
         const co = course(r.course_id), on = bucket.includes(r.course_id);
         return (
           <View key={r.course_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line }}>

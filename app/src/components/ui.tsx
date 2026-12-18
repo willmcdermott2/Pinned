@@ -64,6 +64,16 @@ export function Score({ value, band }: { value: number; band: string }) {
   return <View style={[s.score, { borderColor: col }]}><Text style={{ fontFamily: serif, fontSize: 18, color: col }}>{f1(value)}</Text></View>;
 }
 
+/** "See all ›" under a shortened list; "Show fewer" once open. */
+export function SeeMore({ open, onPress, label }: { open: boolean; onPress: () => void; label: string }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ paddingTop: 14, borderTopWidth: 1, borderTopColor: c.line, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+      <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>{open ? 'Show fewer' : `${label} ›`}</Text>
+    </Pressable>
+  );
+}
+
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const c = useColors();
   return <View style={[{ backgroundColor: c.card, borderRadius: 22, padding: 20 }, style]}>{children}</View>;

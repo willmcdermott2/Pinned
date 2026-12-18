@@ -1,8 +1,9 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { Body, Button, Field, Serif, Title } from '../components/ui';
 import { useStore } from '../lib/store';
+import { searchCourses } from '../lib/search';
 import { supabase } from '../lib/supabase';
 import { serifItalic, useColors } from '../lib/theme';
 import { where } from '../lib/types';
@@ -18,6 +19,8 @@ export default function EditProfile() {
   const [bio, setBio] = useState('');
   const [hcp, setHcp] = useState('');
   const [home, setHome] = useState<string | null>(null);
+  const [noClub, setNoClub] = useState(false);
+  const [boards, setBoards] = useState(false);
   const [q, setQ] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,11 +55,12 @@ export default function EditProfile() {
     if (!profile) return;
     setName(profile.display_name ?? ''); setUsername(profile.username); setBio(profile.bio ?? '');
     setHcp(profile.handicap != null ? String(profile.handicap) : ''); setHome(profile.home_course ?? null);
+    setNoClub(!!profile.no_club); setBoards(!!profile.on_leaderboards);
   }, [profile]);
 
   const matches = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    return ql.length < 2 ? [] : [...courses.values()].filter(x => `${x.name} ${where(x)}`.toLowerCase().includes(ql)).slice(0, 8);
+    return ql.length < 2 ? [] : searchCourses(courses.values(), q, { limit: 8 });
   }, [q, courses]);
 
   if (!session || !profile) return <View style={{ padding: 24 }}><Body muted>Sign in to edit your profile.</Body></View>;
@@ -78,9 +82,10 @@ export default function EditProfile() {
         const { data: taken } = await supabase.from('profiles').select('id').eq('username', u).maybeSingle();
         if (taken) return setMsg('That username is taken. Try another.');
       }
-      const { error } = await supabase.from('profiles')
-        .update({ display_name: name.trim() || null, username: u, bio: bio.trim() || null, home_course: home, handicap })
-        .eq('id', profile.id);
+      const base = { display_name: name.trim() || null, username: u, bio: bio.trim() || null, home_course: noClub ? null : home, handicap };
+      let { error } = await supabase.from('profiles').update({ ...base, no_club: noClub, on_leaderboards: boards }).eq('id', profile.id);
+      // Before the database update that adds these two: save the rest.
+      if (error && /no_club|on_leaderboards/.test(error.message)) ({ error } = await supabase.from('profiles').update(base).eq('id', profile.id));
       if (error) return setMsg(error.message.includes('handicap') ? "Handicaps aren't switched on yet. Clear that box to save the rest." : error.message);
       await reload();
       router.back();
@@ -102,7 +107,13 @@ export default function EditProfile() {
         <Field label="Name" value={name} onChangeText={setName} maxLength={60} placeholder="How friends know you" textContentType="name" />
         <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} />
         <View style={{ gap: 6 }}>
-          {home && !q ? <>
+          {noClub ? <>
+            <Body style={{ fontWeight: '600', fontSize: 15 }}>Home club</Body>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderColor: c.goodInk, borderRadius: 14, padding: 12, backgroundColor: c.good }}>
+              <View style={{ flex: 1 }}><Serif size={17}>No affiliation</Serif><Body muted size={13}>You play as a visitor. Plenty of golfers do.</Body></View>
+              <Body muted size={14} style={{ textDecorationLine: 'underline' }} onPress={() => setNoClub(false)}>Change</Body>
+            </View>
+          </> : home && !q ? <>
             <Body style={{ fontWeight: '600', fontSize: 15 }}>Home club</Body>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: c.line, borderRadius: 14, padding: 12, backgroundColor: c.card }}>
               <View style={{ flex: 1 }}><Serif size={17}>{course(home).name}</Serif><Body muted size={13}>{where(course(home))}</Body></View>
@@ -114,6 +125,11 @@ export default function EditProfile() {
               <Serif size={17}>{m.name}</Serif><Body muted size={13}>{where(m)}</Body>
             </Pressable>
           ))}
+          {!noClub && !(home && !q) ? <Pressable onPress={() => { setNoClub(true); setHome(null); setQ(''); }} accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: c.line, borderRadius: 14, padding: 12, opacity: pressed ? 0.7 : 1 })}>
+            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: c.goodInk }} />
+            <View style={{ flex: 1 }}><Body style={{ fontWeight: '600' }}>I'm not a member of a club</Body><Body muted size={13}>No affiliation. You're just as welcome here.</Body></View>
+          </Pressable> : null}
           {home && !q ? null : <Body muted size={13}>Shown on your profile, and saved when you tap Save.</Body>}
         </View>
         <View style={{ gap: 6 }}>
@@ -122,6 +138,10 @@ export default function EditProfile() {
             <Body muted style={{ fontFamily: serifItalic }}>Coming soon, verified through England Golf</Body>
           </View>
           <Body muted size={13}>Rankings by handicap will only use verified handicaps, so they can be trusted.</Body>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Switch value={boards} onValueChange={setBoards} />
+          <View style={{ flex: 1 }}><Body style={{ fontWeight: '600', fontSize: 15 }}>Show me on the public leaderboards</Body><Body muted size={13}>Your name and how many courses or countries you've played. Friends and groups see you on theirs either way.</Body></View>
         </View>
         <Field label="About you" value={bio} onChangeText={setBio} maxLength={280} multiline submitBehavior="blurAndSubmit" returnKeyType="done" placeholder="Favourite links, the course you'd play every day…" style={{ minHeight: 90, textAlignVertical: 'top' }} />
         <Button title="Save" onPress={save} busy={busy} />

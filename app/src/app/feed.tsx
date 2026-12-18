@@ -11,7 +11,7 @@ export default function FeedScreen() {
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: 20, gap: 14, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 60 }}>
       <Stack.Screen options={{ title: 'Friends feed' }} />
       <Title>Friends feed</Title>
-      <Body muted>Your friends' rounds, newest round first, with how they rated each course.</Body>
+      <Body muted>Your friends' rounds, rankings and reviews, all in one place.</Body>
       <FriendsFeed full />
     </ScrollView>
   );
