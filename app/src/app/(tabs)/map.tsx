@@ -31,6 +31,15 @@ function boxOf(pts: { x: number; y: number }[]): Box {
   return pts.length > 20 ? [q(xs, 0.02), q(ys, 0.02), q(xs, 0.98), q(ys, 0.98)] : [xs[0], ys[0], xs[xs.length - 1], ys[ys.length - 1]];
 }
 
+// Numbers beside dots, without overlaps: the best-ranked course keeps its number and any number
+// that would sit on top of one already placed is left off until you zoom in.
+function spaced(ds: Dot[], rank: Map<string, number>, r: number) {
+  const gap = r * 9, kept: Dot[] = [];
+  for (const d of [...ds].sort((a, b) => (rank.get(a.co.id) ?? 999) - (rank.get(b.co.id) ?? 999)))
+    if (kept.every(k => Math.abs(k.x - d.x) > gap || Math.abs(k.y - d.y) > gap * 0.6)) kept.push(d);
+  return kept;
+}
+
 // The dots, drawn once per zoom step so panning only moves the view box.
 // Rings, all on a light centre: blue for courses you've played, gold for your bucket list,
 // black for the Top 100 (with its number when you're close), plum for your own top 10, green for everything else.
@@ -42,10 +51,10 @@ const Dots = memo(function Dots({ dots, r, c, mine, bucket, top, myTop, labels, 
       {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.5} fill={c.card} stroke={c.course} strokeWidth={r * 0.8} />)}
       {ranked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.8} fill={c.card} stroke={c.ink} strokeWidth={r * 0.9} />)}
       {marked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={c.card} stroke={myTop.has(d.co.id) ? c.top10 : mine.has(d.co.id) ? c.played : c.gold} strokeWidth={r * (myTop.has(d.co.id) ? 1.1 : 0.9)} />)}
-      {labels && myTop.size ? dots.filter(d => myTop.has(d.co.id)).map(d => (
+      {labels && myTop.size ? spaced(dots.filter(d => myTop.has(d.co.id)), myTop, r).map(d => (
         <SvgText key={'m' + d.co.id} x={d.x + r * 2.6} y={d.y + r * 4.4} fontSize={r * 4.2} fontWeight="700" fill={c.top10}>{myTop.get(d.co.id)}</SvgText>
       )) : null}
-      {labels ? dots.filter(d => top.has(d.co.id)).map(d => (
+      {labels ? spaced(dots.filter(d => top.has(d.co.id)), top, r).map(d => (
         <SvgText key={'n' + d.co.id} x={d.x + r * 2.6} y={d.y - r * 1.6} fontSize={r * 4.4} fontWeight="700" fill={c.ink}>{top.get(d.co.id)}</SvgText>
       )) : null}
       {sel ? (() => { const d = dots.find(x => x.co.id === sel); return d ? <Circle cx={d.x} cy={d.y} r={r * 3.4} fill="none" stroke={c.ink} strokeWidth={r * 0.7} /> : null; })() : null}

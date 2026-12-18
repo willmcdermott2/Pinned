@@ -4,7 +4,7 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, V
 import { Body, Button, Card, Chip, Field, Pill, Serif, Title } from '../components/ui';
 import { Avatar } from '../components/avatar';
 import { DateField } from '../components/datefield';
-import { PhotoAdder, TaggedPhotos, TypePicker, VisitorFee } from '../components/pinextras';
+import { Access, PhotoAdder, TaggedPhotos, TypePicker, VisitorFee } from '../components/pinextras';
 import { copyPhoto, uploadMany, type Photo, type Visibility } from '../lib/photos';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { todayIso } from '../lib/dates';
@@ -217,6 +217,7 @@ export default function Pin() {
         {has && (params.again || tagFrom) ? <Body muted>Log the round. If you see the course differently now, re-rank it; otherwise keep it where it is.</Body> : null}
       </>; })()}
       <Body muted>{[where(co), co.type !== 'Other' ? co.type : null].filter(Boolean).join(' · ')}</Body>
+      <Access co={co} />
       <TypePicker co={co} value={myType} onChange={setMyType} />
       <DateField label={params.again || tagFrom ? 'Day you played' : 'Day you played (optional)'} value={played || null} onChange={d => setPlayed(d ?? '')} />
       {social.friends.length ? <View style={{ gap: 8 }}>

@@ -1,4 +1,5 @@
 -- pinned: pre-launch changes. Safe to run more than once.
+--  * Whether a course is open to visitors (public / resort / semi-private / private)
 --  * Moorland and Woodland course types
 --  * Course types that came from the course data are locked; golfers only vote on unknown ones
 --  * What other golfers call a course (suggested type)
@@ -56,6 +57,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.course_type_tally(text) from public;
 grant execute on function public.course_type_tally(text) to anon, authenticated;
+
+-- ---------- 2b. open to visitors ----------
+-- Whether a visitor can get a game (not whether it's a members' club). Filled in by us from club
+-- websites, like green fees; golfers can't change it. Null = not known yet, and the app shows nothing.
+--   public: anyone can book · resort: resort guests (often visitors too)
+--   semi-private: a members' club that takes visitors at set times · private: with or through a member only
+alter table public.courses add column if not exists access text check (access in ('public','resort','semi-private','private'));
 
 -- ---------- 3. scores top out at 9.8 ----------
 -- A perfect 10 is kept for the world's No 1 (set in ranking_config, editable in the table editor).

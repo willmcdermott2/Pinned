@@ -450,6 +450,8 @@ commit;
 -- Pre-launch: types, scores, fees, photo comments, stars, feed
 do $$ begin
   assert (select type_locked from courses where id='st-andrews-old'), 'known type locked';
+  update courses set access = 'public' where id = 'st-andrews-old';
+  begin update courses set access = 'members' where id = 'muirfield'; raise exception 'bad access value'; exception when check_violation then null; end;
   assert (select 'Moorland'::course_type::text) = 'Moorland', 'moorland type';
 end $$;
 begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);

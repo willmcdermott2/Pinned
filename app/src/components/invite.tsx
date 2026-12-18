@@ -45,7 +45,7 @@ export function InviteCard({ profile }: { profile: { username: string; display_n
         <Avatar who={profile} size={46} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: serifItalic, fontSize: 16, color: c.bg, opacity: 0.7 }}>Golf's better with company</Text>
-          <Text style={{ fontFamily: serif, fontSize: 28, lineHeight: 32, color: c.bg }}>Bring your playing partners</Text>
+          <Text style={{ fontFamily: serif, fontSize: 28, lineHeight: 32, color: c.bg }}>Invite your playing partners</Text>
         </View>
       </View>
       <Text style={{ color: c.bg, opacity: 0.8, fontSize: 15, lineHeight: 22 }}>Send them your link. When they join, you'll see each other's rankings, tag each other in rounds and plan trips together.</Text>

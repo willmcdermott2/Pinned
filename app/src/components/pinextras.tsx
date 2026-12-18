@@ -145,3 +145,22 @@ export function TaggedPhotos({ tagId, courseId, picked, onPicked }: { tagId: str
     </View>
   );
 }
+
+const ACCESS: Record<string, [string, string]> = {
+  public: ['Open to visitors', 'Anyone can book a tee time.'],
+  resort: ['Resort course', 'Open to resort guests, and often to other visitors too.'],
+  'semi-private': ['Visitors at set times', "A members' club that takes visitors on certain days or times."],
+  private: ['Private', "You'll need to play with, or be introduced by, a member."],
+};
+/** Whether a visitor can get a game here, from the club's own details. Shows nothing until it's known. */
+export function Access({ co, compact }: { co: Course; compact?: boolean }) {
+  const c = useColors();
+  const a = co.access ? ACCESS[co.access] : null;
+  if (!a) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: compact ? 0 : 12, borderRadius: 14, backgroundColor: compact ? 'transparent' : c.soft }}>
+      <View style={{ width: 9, height: 9, borderRadius: 5, marginTop: 6, backgroundColor: co.access === 'private' ? c.meh : co.access === 'semi-private' ? c.gold : c.course }} />
+      <Body size={14} style={{ flex: 1 }}><Body size={14} style={{ fontWeight: '600' }}>{a[0]}.</Body> {a[1]}</Body>
+    </View>
+  );
+}
