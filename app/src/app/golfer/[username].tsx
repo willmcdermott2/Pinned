@@ -1,3 +1,4 @@
+import { Stars, starTitle, useStarLevel } from '../../components/stars';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -22,6 +23,7 @@ export default function Golfer() {
   const [type, setType] = useState('All');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const stars = useStarLevel(p?.id);
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('profiles').select('*').eq('username', String(username).toLowerCase()).maybeSingle();
@@ -40,6 +42,7 @@ export default function Golfer() {
   if (!p) return <View style={{ padding: 24 }}><Body muted>There's no golfer called @{username}.</Body></View>;
 
   const me = p.id === uid;
+  const starLevel = stars;
   const st = social.status(p.id);
   const myScore = new Map(mine.map(r => [r.course_id, r]));
   const common = pins.filter(r => myScore.has(r.course_id));
@@ -63,7 +66,8 @@ export default function Golfer() {
       <Stack.Screen options={{ title: '' }} />
       <View style={{ gap: 4 }}>
         <Avatar who={p} size={76} />
-        <Title size={38}>{nameOf(p)}</Title>
+        <Title size={38}>{nameOf(p)}<Stars userId={p.id} size={24} /></Title>
+        {starLevel ? <Body muted size={14}>{starTitle(starLevel)}</Body> : null}
         <Body muted>{[p.display_name ? `@${p.username}` : null, home ? `Home club ${home.name}` : null].filter(Boolean).join(' · ')}</Body>
         {p.bio ? <Body style={{ marginTop: 6 }}>{p.bio}</Body> : null}
       </View>
@@ -79,6 +83,7 @@ export default function Golfer() {
         {!me && uid ? <Card style={{ flex: 1, padding: 14 }}><Title size={30}>{common.length}</Title><Body muted size={13}>played by you both</Body></Card> : null}
         <Card style={{ flex: 1, padding: 14 }}><Title size={30}>{types.length}</Title><Body muted size={13}>course types</Body></Card>
       </View>
+      {!me && uid && pins.length ? <Button kind="ghost" title={`Compare top 10s with ${nameOf(p)}`} onPress={() => router.push(`/compare/${p.username}`)} /> : null}
       <TravelStats pins={pins} course={course} who={me ? 'You' : (p.display_name || '@' + p.username)} />
       <Card style={{ gap: 4 }}>
         <Serif size={24}>{type === 'All' ? `${me ? 'My' : `${nameOf(p)}'s`} ranking` : `${type} courses`}</Serif>

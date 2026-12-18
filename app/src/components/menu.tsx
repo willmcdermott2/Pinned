@@ -1,3 +1,4 @@
+import { Stars } from './stars';
 import { router, type Href } from 'expo-router';
 import { PRIVACY_URL } from '../lib/links';
 import { useEffect, useRef, useState } from 'react';
@@ -72,10 +73,12 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
     ['Friends feed', '/feed'],
     ['Top 100', '/world'],
     ['Map', '/map'],
+    ['Bucket list', '/bucket'],
+    ['Course feed', '/course-feed'],
     ['Groups', '/groups'],
     ['Friends', '/friends', social.incoming.length ? String(social.incoming.length) : undefined],
     ['Gallery', '/photos'],
-    ['Add a photo', '/add-photo'],
+    ['Add photos', '/add-photo'],
     ['My profile', '/profile'],
     ...(wrapped.open ? [['Wrapped', '/wrapped'] as [string, Href]] : []),
     ['Hidden gems', '/gems'],
@@ -100,7 +103,7 @@ export function Menu({ open, onClose }: { open: boolean; onClose: () => void }) 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, marginBottom: 14 }}>
             {session && profile?.avatar_path ? <Avatar who={profile} size={44} /> : <Logo size={44} />}
             <View style={{ flex: 1 }}>
-              <Serif size={22}>{session ? nameOf(profile) : 'pinned'}</Serif>
+              <Serif size={22}>{session ? nameOf(profile) : 'pinned'}{session ? <Stars userId={profile?.id} size={16} /> : null}</Serif>
               {session && profile?.display_name ? <Body muted size={13}>@{profile.username}</Body> : null}
               {session && profile?.home_course ? <Body muted size={13} numberOfLines={1}>{course(profile.home_course).name}</Body> : null}
             </View>

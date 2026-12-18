@@ -1,9 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { Body, Button, Chip, Field, Serif, Title } from '../components/ui';
-import { uploadPhoto, type Visibility } from '../lib/photos';
+import { uploadMany, type Visibility } from '../lib/photos';
 import { useStore } from '../lib/store';
 import { useColors } from '../lib/theme';
 import { where } from '../lib/types';
@@ -14,7 +14,7 @@ export default function AddPhoto() {
   const { courses, course, mine, session } = useStore();
   const [courseId, setCourseId] = useState(params.course ?? '');
   const [q, setQ] = useState('');
-  const [img, setImg] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [imgs, setImgs] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [caption, setCaption] = useState('');
   const [vis, setVis] = useState<Visibility>('public');
   const [busy, setBusy] = useState(false);
@@ -28,14 +28,15 @@ export default function AddPhoto() {
   }, [q, courses, mine]);
 
   async function pick() {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
-    if (!res.canceled && res.assets[0]) setImg(res.assets[0]);
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: 20, orderedSelection: true });
+    if (!res.canceled) setImgs(prev => [...prev, ...res.assets].slice(0, 20));
   }
   async function save() {
-    if (!session || !img || !courseId) return;
+    if (!session || !imgs.length || !courseId) return;
     setBusy(true); setMsg('');
     try {
-      await uploadPhoto(session.user.id, courseId, img.uri, img.width, img.height, caption, vis);
+      const failed = await uploadMany(session.user.id, courseId, imgs, caption, vis, (d, t) => setMsg(t > 1 ? `Uploading ${Math.min(d + 1, t)} of ${t}…` : ''));
+      if (failed) { setMsg(`${imgs.length - failed} of ${imgs.length} uploaded. ${failed} didn't; try those again.`); return; }
       router.back();
     } catch (e: any) {
       setMsg(`Upload failed: ${e?.message ?? e}`);
@@ -47,7 +48,7 @@ export default function AddPhoto() {
 
   return (
     <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-      <Title>Add a photo</Title>
+      <Title>Add photos</Title>
       {courseId ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <Serif>{course(courseId).name}</Serif>
@@ -63,16 +64,27 @@ export default function AddPhoto() {
           ))}
         </View>
       )}
-      {img ? <Image source={{ uri: img.uri }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 18, backgroundColor: c.soft }} resizeMode="cover" /> : null}
-      <Button kind="ghost" title={img ? 'Choose a different photo' : 'Choose a photo'} onPress={pick} />
-      <Field label="Caption (optional)" value={caption} onChangeText={setCaption} maxLength={200} placeholder="Four-ball on the 18th" returnKeyType="done" />
+      {imgs.length === 1 ? <Image source={{ uri: imgs[0].uri }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 18, backgroundColor: c.soft }} resizeMode="cover" /> : null}
+      {imgs.length > 1 ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {imgs.map((p, i) => (
+          <View key={p.uri + i}>
+            <Image source={{ uri: p.uri }} style={{ width: 96, height: 96, borderRadius: 10, backgroundColor: c.soft }} />
+            <Pressable onPress={() => setImgs(imgs.filter((_, j) => j !== i))} accessibilityLabel="Remove photo" hitSlop={8}
+              style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#fff', fontSize: 14, lineHeight: 16 }}>×</Text>
+            </Pressable>
+          </View>
+        ))}
+      </View> : null}
+      <Button kind="ghost" title={imgs.length ? 'Add more photos' : 'Choose photos'} onPress={pick} />
+      <Field label={imgs.length > 1 ? 'Caption for all of them (optional)' : 'Caption (optional)'} value={caption} onChangeText={setCaption} maxLength={200} placeholder="Four-ball on the 18th" returnKeyType="done" />
       <Body style={{ fontWeight: '600' }}>Who can see it</Body>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Chip label="Everyone" on={vis === 'public'} onPress={() => setVis('public')} />
         <Chip label="Friends" on={vis === 'friends'} onPress={() => setVis('friends')} />
         <Chip label="Only me" on={vis === 'private'} onPress={() => setVis('private')} />
       </View>
-      <Button title="Add photo" onPress={save} busy={busy} disabled={!img || !courseId} />
+      <Button title={imgs.length > 1 ? `Add ${imgs.length} photos` : 'Add photo'} onPress={save} busy={busy} disabled={!imgs.length || !courseId} />
       {msg ? <Body style={{ color: c.meh }}>{msg}</Body> : null}
     </ScrollView>
   );

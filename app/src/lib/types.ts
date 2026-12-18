@@ -1,11 +1,11 @@
-export const TYPES = ['Links', 'Parkland', 'Heathland', 'Sandbelt', 'Sand hills', 'Clifftop', 'Desert', 'Mountain'] as const;
+export const TYPES = ['Links', 'Parkland', 'Heathland', 'Sandbelt', 'Sand hills', 'Clifftop', 'Desert', 'Mountain', 'Moorland', 'Woodland'] as const;
 export type Band = 'loved' | 'fine' | 'disliked';
 export const BANDS: { k: Band; label: string }[] = [
   { k: 'loved', label: 'Loved it' },
   { k: 'fine', label: 'It was fine' },
   { k: 'disliked', label: "Didn't like it" },
 ];
-export type Course = { id: string; name: string; place: string | null; country: string | null; type: string; booking_url: string | null; verified?: boolean; region?: string | null; lat?: number | null; lon?: number | null; holes?: number | null; website?: string | null };
+export type Course = { id: string; name: string; place: string | null; country: string | null; type: string; booking_url: string | null; verified?: boolean; region?: string | null; lat?: number | null; lon?: number | null; holes?: number | null; website?: string | null; type_locked?: boolean };
 export type Gem = { course_id: string; name: string; place: string | null; country: string | null; type: string; score: number; mean_score: number; golfers: number; median_fee: number | null; fee_reports: number; hidden: boolean; points_per_100: number | null };
 export type PinScore = { user_id: string; course_id: string; band: Band; position: number; played_on: string | null; score: number; rank: number };
 export type WorldRow = { course_id: string; name: string; place: string | null; country: string | null; type: string; score: number; golfers: number; world_rank: number };

@@ -19,7 +19,7 @@ select pin_course('bethpage-black','fine',0,'2025-06-01');
 do $$ begin
   assert (select string_agg(course_id, ',' order by rank) from pin_scores where user_id=auth.uid())
        = 'royal-county-down,augusta-national,pine-valley,bethpage-black', 'order';
-  assert (select score from pin_scores where course_id='royal-county-down' and user_id=auth.uid())=10.00, 'top score';
+  assert (select score from pin_scores where course_id='royal-county-down' and user_id=auth.uid())=9.80, 'top score capped at 9.8';
   assert (select score from pin_scores where course_id='bethpage-black' and user_id=auth.uid())=5.40, 'lone band = middle';
 end $$;
 -- re-pin moves, keeps played date, positions stay contiguous
@@ -445,6 +445,44 @@ end $$;
 begin; set local role anon; select set_config('request.jwt.claim.sub','',true);
 do $$ begin
   begin perform delete_my_account(); raise exception 'anon deleted'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+-- Pre-launch: types, scores, fees, photo comments, stars, feed
+do $$ begin
+  assert (select type_locked from courses where id='st-andrews-old'), 'known type locked';
+  assert (select 'Moorland'::course_type::text) = 'Moorland', 'moorland type';
+end $$;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+select pin_course('pine-valley','loved',0);
+do $$ begin
+  assert (select score from pin_scores where course_id='pine-valley' and user_id=auth.uid())=10.00, 'world No 1 can score 10';
+  assert (select max(score) from pin_scores where course_id<>'pine-valley') <= 9.80, 'others capped';
+  assert vote_course_type('st-andrews-old','Parkland') = 'Links', 'locked type ignores votes';
+  assert (select count(*) from course_type_tally('st-andrews-old')) = 0, 'no vote stored on locked course';
+  perform * from visitor_fees_on('st-andrews-old', '2025-07-05');
+  perform * from top100_stars(array['11111111-1111-1111-1111-111111111111'::uuid]);
+end $$;
+insert into photos(id, course_id, storage_path, visibility) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'pine-valley','11111111-1111-1111-1111-111111111111/p.jpg','friends');
+insert into photo_comments(photo_id, body) select id, 'Lovely' from photos where storage_path like '%/p.jpg';
+commit;
+insert into course_fees(course_id, label, kind, from_md, to_md, amount) values
+ ('st-andrews-old','Summer','standard','04-01','10-31',340), ('st-andrews-old','Winter','winter','11-01','03-31',150),
+ ('st-andrews-old','Twilight','twilight','04-01','10-31',200);
+insert into feed_posts(kind, title, published) values ('club','Open day',true), ('club','Draft',false);
+begin; set local role anon; select set_config('request.jwt.claim.sub','',true);
+do $$ begin
+  assert (select count(*) from visitor_fees_on('st-andrews-old','2025-07-05')) = 2, 'summer rates';
+  assert (select amount from visitor_fees_on('st-andrews-old','2025-01-10') limit 1) = 150, 'winter wraps new year';
+  assert (select count(*) from photo_comments) = 0, 'friends-only photo comments hidden from strangers';
+  assert (select count(*) from feed_posts) = 1, 'only published posts';
+  begin insert into feed_posts(kind, title) values ('club','spam'); raise exception 'anon posted'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
+insert into auth.users (id, email, raw_user_meta_data) values ('44444444-4444-4444-4444-444444444444','d@example.com','{}');
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','44444444-4444-4444-4444-444444444444',true);
+do $$ begin
+  assert (select count(*) from photo_comments) = 0, 'non-friend cannot see';
+  begin insert into photo_comments(photo_id, body) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'x'); raise exception 'commented unseen'; exception when insufficient_privilege then null; end;
 end $$;
 commit;
 select 'ALL TESTS PASSED' as result;

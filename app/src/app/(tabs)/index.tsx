@@ -18,9 +18,9 @@ export default function MyCourses() {
   const [share, setShare] = useState(false);
   const [type, setType] = useState('All');
   const [refreshing, setRefreshing] = useState(false);
-  const [allBucket, setAllBucket] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const coursesY = useRef(0);
+  const typesY = useRef(0);
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
 
   if (!session) return (
@@ -48,17 +48,17 @@ export default function MyCourses() {
   const best = [...byType].sort((a, b) => b.avg - a.avg)[0];
   const rows = type === 'All' ? mine : mine.filter(x => course(x.course_id).type === type);
   const countries = new Set(mine.map(x => course(x.course_id).country).filter(Boolean)).size;
+  const byCountry = [...mine.reduce((m, x) => { const k = course(x.course_id).country; if (k) m.set(k, (m.get(k) ?? 0) + 1); return m; }, new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  const maxCountry = byCountry[0]?.[1] ?? 1;
+  const jump = (y: number) => scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh} scrollRef={scroll}>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        {[[mine.length, 'courses pinned'], [countries, 'countries'], [byType.length, 'course types']].map(([n, l], i) => i === 0 ? (
-          <Pressable key={String(l)} accessibilityRole="button" accessibilityLabel={`${n} courses pinned. Jump to My courses`} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}
-            onPress={() => { if (type !== 'All') setType('All'); scroll.current?.scrollTo({ y: Math.max(0, coursesY.current - 12), animated: true }); }}>
+        {([[mine.length, 'courses pinned', () => { if (type !== 'All') setType('All'); jump(coursesY.current); }], [countries, 'countries', () => router.push('/countries')], [byType.length, 'course types', () => jump(typesY.current)]] as [number, string, () => void][]).map(([n, l, go]) => (
+          <Pressable key={l} accessibilityRole="button" accessibilityLabel={`${n} ${l}`} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })} onPress={go}>
             <Card style={{ flex: 1, padding: 14 }}><Title size={30}>{n}</Title><Body muted size={13}>{l} ›</Body></Card>
           </Pressable>
-        ) : (
-          <Card key={String(l)} style={{ flex: 1, padding: 14 }}><Title size={30}>{n}</Title><Body muted size={13}>{l}</Body></Card>
         ))}
       </View>
       <WrappedPrompt />
@@ -89,7 +89,7 @@ export default function MyCourses() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12 }}>
           {['All', ...byType.map(x => x.t)].map(t => <Chip key={t} label={t} on={t === type} onPress={() => setType(t)} />)}
         </View>
-        {rows.map((r, i) => {
+        {rows.slice(0, 10).map((r, i) => {
           const co = course(r.course_id);
           return (
             <Pressable key={r.course_id} onPress={() => router.push(`/course/${r.course_id}`)} accessibilityRole="button"
@@ -105,8 +105,11 @@ export default function MyCourses() {
             </Pressable>
           );
         })}
+        {rows.length > 10 ? <Pressable onPress={() => router.push('/my-courses')} accessibilityRole="button" style={({ pressed }) => ({ paddingTop: 14, borderTopWidth: 1, borderTopColor: c.line, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+          <Body style={{ fontWeight: '600' }}>See all {rows.length} ›</Body>
+        </Pressable> : null}
       </Card></View>
-      <Card style={{ gap: 10 }}>
+      <View onLayout={e => { typesY.current = e.nativeEvent.layout.y; }}><Card style={{ gap: 10 }}>
         <Serif size={21}>By course type</Serif>
         {byType.map(x => (
           <Pressable key={x.t} onPress={() => setType(type === x.t ? 'All' : x.t)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -116,20 +119,35 @@ export default function MyCourses() {
           </Pressable>
         ))}
         <Body muted size={14}>Your {best.t.toLowerCase()} courses score highest on average ({f1(best.avg)}).</Body>
-      </Card>
+      </Card></View>
+      {byCountry.length ? <Card style={{ gap: 10 }}>
+        <Serif size={21}>By country</Serif>
+        {byCountry.slice(0, 6).map(([k, n]) => (
+          <Pressable key={k} onPress={() => router.push({ pathname: '/map', params: { country: k } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Body style={{ width: 96 }} numberOfLines={1}>{k}</Body>
+            <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: c.soft }}><View style={{ width: `${(n / maxCountry) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.played }} /></View>
+            <Body style={{ width: 24, textAlign: 'right' }}>{n}</Body>
+          </Pressable>
+        ))}
+        <Body size={14} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/countries')}>{byCountry.length > 6 ? `All ${byCountry.length} countries on a map` : 'See them on a map'} ›</Body>
+      </Card> : null}
       {bucket.length ? <Card style={{ gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Serif size={19}>Bucket list</Serif>
           <Body muted size={13}>{bucket.length} to play</Body>
         </View>
-        {(allBucket ? bucket : bucket.slice(0, 5)).map(id => { const co = course(id); return (
-          <Pressable key={id} onPress={() => router.push(`/course/${id}`)} accessibilityRole="button"
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.line, opacity: pressed ? 0.7 : 1 })}>
-            <Body size={15} numberOfLines={1} style={{ flex: 1, fontFamily: serif }}>{co.name}</Body>
-            <Body muted size={12} numberOfLines={1} style={{ maxWidth: '45%' }}>{where(co)}</Body>
-          </Pressable>); })}
-        {bucket.length > 5 ? <Body muted size={13} style={{ textDecorationLine: 'underline', paddingTop: 4 }} onPress={() => setAllBucket(!allBucket)}>{allBucket ? 'Show fewer' : `Show all ${bucket.length}`}</Body>
-          : <Body muted size={12} style={{ paddingTop: 2 }}>Add more from any course page.</Body>}
+        {bucket.slice(0, 5).map(id => { const co = course(id); return (
+          <View key={id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.line }}>
+            <Pressable onPress={() => router.push({ pathname: '/pin', params: { course: id } })} accessibilityRole="button" accessibilityLabel={`Tick off ${co.name} and pin it`} hitSlop={8}
+              style={({ pressed }) => ({ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: c.ink, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.ink : 'transparent' })}>
+              {({ pressed }) => <Body size={12} style={{ color: pressed ? c.bg : c.ink, fontWeight: '700' }}>✓</Body>}
+            </Pressable>
+            <Pressable onPress={() => router.push(`/course/${id}`)} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 10, opacity: pressed ? 0.7 : 1 })}>
+              <Body size={15} numberOfLines={1} style={{ flex: 1, fontFamily: serif }}>{co.name}</Body>
+              <Body muted size={12} numberOfLines={1} style={{ maxWidth: '45%' }}>{where(co)}</Body>
+            </Pressable>
+          </View>); })}
+        <Body muted size={13} style={{ textDecorationLine: 'underline', paddingTop: 4 }} onPress={() => router.push('/bucket')}>{bucket.length > 5 ? `See all ${bucket.length}` : 'Open bucket list'} · tick one off to pin it</Body>
       </Card> : null}
     </Screen>
   );

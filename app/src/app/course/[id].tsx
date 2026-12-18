@@ -108,8 +108,8 @@ export default function CourseScreen() {
       </View> : null}
       <Title size={38}>{co.name}</Title>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{co.type !== 'Other' && <Pill label={co.type} />}<Body muted>{[where(co), co.holes ? `${co.holes} holes` : null].filter(Boolean).join(' · ')}</Body></View>
-      {uid && !co.verified ? <View style={{ gap: 8 }}>
-        <Body muted size={14}>{co.type === 'Other' ? 'What type of course is it? Tap to tell other golfers.' : myVote ? 'Thanks. Change your answer any time.' : 'Course type wrong? Tap the right one.'}</Body>
+      {uid && !co.verified && !co.type_locked ? <View style={{ gap: 8 }}>
+        <Body muted size={14}>{co.type === 'Other' ? "We couldn't find this course's type. Tap to tell other golfers." : `Suggested by golfers: ${co.type}. ${myVote ? 'Thanks for your answer; change it any time.' : 'Not right? Tap the right one.'}`}</Body>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{TYPES.map(t => <Chip key={t} label={t} on={(myVote ?? null) === t} onPress={() => vote(t)} />)}</View>
       </View> : null}
       <View style={{ flexDirection: 'row', gap: 12 }}>

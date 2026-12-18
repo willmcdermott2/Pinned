@@ -1,3 +1,4 @@
+import { Stars } from './stars';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
@@ -83,7 +84,7 @@ export function CourseReviews({ courseId, uid, open: openParam, refreshKey }: { 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Avatar who={who[r.user_id]} size={28} />
             <Body style={{ fontWeight: '700', flex: 1 }} onPress={who[r.user_id] && r.user_id !== uid ? () => router.push(`/golfer/${who[r.user_id].username}`) : undefined}>
-              {r.user_id === uid ? 'You' : who[r.user_id]?.name ?? 'A golfer'}{r.is_public ? '' : ' · only you'}
+              {r.user_id === uid ? 'You' : who[r.user_id]?.name ?? 'A golfer'}<Stars userId={r.user_id} />{r.is_public ? '' : ' · only you'}
             </Body>
           </View>
           <Body style={{ fontFamily: serif, fontSize: 17 }}>{r.body}</Body>
@@ -167,7 +168,7 @@ export function Thread({ courseId, reviewUser, uid, onChange }: { courseId: stri
       <View key={m.id} style={{ marginLeft: reply ? 18 : 0, paddingLeft: reply ? 10 : 0, borderLeftWidth: reply ? 2 : 0, borderLeftColor: c.line, paddingVertical: 6, gap: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Avatar who={m.alias ? { display_name: m.alias, username: m.alias } : m.user_id ? who[m.user_id] : undefined} size={22} />
-          <Body size={14} style={{ flex: 1 }}><Body size={14} style={{ fontWeight: '700' }}>{name}</Body><Body size={13} muted>  {ago(m.created_at)}{m.hidden && m.body ? ' · hidden' : ''}</Body></Body>
+          <Body size={14} style={{ flex: 1 }}><Body size={14} style={{ fontWeight: '700' }}>{name}</Body>{!m.alias ? <Stars userId={m.user_id} size={12} /> : null}<Body size={13} muted>  {ago(m.created_at)}{m.hidden && m.body ? ' · hidden' : ''}</Body></Body>
         </View>
         {m.body === null
           ? <Body muted size={15} style={{ fontFamily: serifItalic }}>Comment removed</Body>

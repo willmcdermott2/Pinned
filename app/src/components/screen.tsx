@@ -1,4 +1,4 @@
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, usePathname } from 'expo-router';
 import { useEffect, useMemo, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { PanResponder, Pressable, RefreshControl, ScrollView, Text, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -38,6 +38,7 @@ export function Header({ compact }: { compact?: boolean } = {}) {
   const { session, error, markSeen } = useStore();
   const [open, setOpen] = useState(false);
   const focused = useIsFocused();
+  const path = usePathname();
   useEffect(() => (focused ? onOpenMenu(() => setOpen(true)) : undefined), [focused]);
   return (
     <View style={{ gap: 10 }}>
@@ -52,7 +53,7 @@ export function Header({ compact }: { compact?: boolean } = {}) {
         )}
         <Button title="Pin a course" onPress={() => router.push(session ? '/pin' : '/auth')} />
       </View>
-      {compact ? null : <Body muted>Pin the courses you've played. The Top 100 list is decided by golfers.</Body>}
+      {compact || path !== '/' ? null : <Body muted>Pin the courses you've played. The Top 100 list is decided by golfers.</Body>}
       {error ? <Body muted style={{ backgroundColor: c.card, padding: 12, borderRadius: 14 }}>Couldn't reach pinned: {error}</Body> : null}
     </View>
   );

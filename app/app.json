@@ -38,7 +38,15 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "pinned uses your photos so you can add pictures of courses you've played.",
+          "savePhotosPermission": "pinned saves the course photos you choose to your camera roll.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
     ],
     "scheme": "pinned"
   }

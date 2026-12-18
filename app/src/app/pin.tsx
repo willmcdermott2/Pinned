@@ -4,6 +4,9 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, V
 import { Body, Button, Card, Chip, Field, Pill, Serif, Title } from '../components/ui';
 import { Avatar } from '../components/avatar';
 import { DateField } from '../components/datefield';
+import { PhotoAdder, TaggedPhotos, TypePicker, VisitorFee } from '../components/pinextras';
+import { copyPhoto, uploadMany, type Photo, type Visibility } from '../lib/photos';
+import type { ImagePickerAsset } from 'expo-image-picker';
 import { todayIso } from '../lib/dates';
 import { FadeIn } from '../components/fade';
 import { success, tap } from '../lib/feel';
@@ -37,6 +40,19 @@ export default function Pin() {
   const [hist, setHist] = useState<[number, number][]>([]);
   const [err, setErr] = useState('');
   const [nc, setNc] = useState({ name: '', place: '', country: '', type: 'Parkland' });
+  const [newPhotos, setNewPhotos] = useState<ImagePickerAsset[]>([]);
+  const [photoVis, setPhotoVis] = useState<Visibility>('public');
+  const [friendPhotos, setFriendPhotos] = useState<Photo[]>([]);
+  const [photoNote, setPhotoNote] = useState('');
+  // Photos picked while pinning, and a tagging friend's photos you chose to keep. Never blocks the pin.
+  async function savePhotos() {
+    if (!co || !uid || (!newPhotos.length && !friendPhotos.length)) return;
+    let failed = await uploadMany(uid, co.id, newPhotos, '', photoVis);
+    for (const p of friendPhotos) { try { await copyPhoto(uid, p, photoVis); } catch { failed++; } }
+    const total = newPhotos.length + friendPhotos.length;
+    setPhotoNote(failed ? `${total - failed} of ${total} photos added. The rest didn't upload; try them again from the gallery.` : `${total} photo${total === 1 ? '' : 's'} added to your gallery.`);
+    setNewPhotos([]); setFriendPhotos([]);
+  }
 
   // Load an existing review and played date when re-pinning.
   useEffect(() => {
@@ -58,7 +74,6 @@ export default function Pin() {
   const pinned = new Set(mine.map(r => r.course_id));
 
   function choose(b: Band) {
-    if (fee.trim() && !/^\d{1,4}$/.test(fee.trim().replace(/^£/, ''))) return setErr('Write the green fee as a whole number of pounds, for example 85.');
     setErr('');
     const list = mine.filter(r => r.band === b && r.course_id !== co!.id).sort((x, y) => x.position - y.position).map(r => r.course_id);
     setCand(list); setLo(0); setHi(list.length); setHist([]);
@@ -89,6 +104,8 @@ export default function Pin() {
     setStep('saving');
     try {
       await afterRound();
+      await savePhotos();
+      if (fee) await supabase.from('pins').update({ green_fee: Number(fee) }).eq('user_id', uid).eq('course_id', co.id);
       const existing = mine.find(r => r.course_id === co.id);
       if (!existing?.played_on || played > existing.played_on) await supabase.from('pins').update({ played_on: played }).eq('user_id', uid).eq('course_id', co.id);
       const body = review.trim();
@@ -103,7 +120,6 @@ export default function Pin() {
   async function saveOnly() {
     if (!co || !uid) return;
     const f = fee.trim().replace(/^£/, '');
-    if (f && !/^\d{1,4}$/.test(f)) return setErr('Write the green fee as a whole number of pounds, for example 85.');
     setStep('saving');
     try {
       const body = review.trim();
@@ -116,6 +132,7 @@ export default function Pin() {
       await supabase.from('pins').update(upd).eq('user_id', uid).eq('course_id', co.id);
       if (played) await supabase.from('rounds').upsert({ user_id: uid, course_id: co.id, played_on: played }, { onConflict: 'user_id,course_id,played_on', ignoreDuplicates: true }).then(() => {}, () => {});
       if (myType) await supabase.rpc('vote_course_type', { p_course: co.id, p_type: myType }).then(() => {}, () => {});
+      await savePhotos();
       await reload();
       success();
       setStep('done');
@@ -140,9 +157,10 @@ export default function Pin() {
         : await supabase.from('reviews').delete().eq('user_id', uid).eq('course_id', co.id);
       if (r.error) throw r.error;
       const f = fee.trim().replace(/^£/, '');
-      await supabase.from('pins').update({ green_fee: f ? Number(f) : null }).eq('user_id', uid).eq('course_id', co.id);
+      if (f) await supabase.from('pins').update({ green_fee: Number(f) }).eq('user_id', uid).eq('course_id', co.id);
       if (bucket.includes(co.id)) await toggleBucket(co.id).catch(() => {});
       if (myType) await supabase.rpc('vote_course_type', { p_course: co.id, p_type: myType }).then(() => {}, () => {});
+      await savePhotos();
       await reload();
       success();
       setStep('done');
@@ -195,16 +213,11 @@ export default function Pin() {
     <ScrollView contentContainerStyle={wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       {(() => { const has = mine.some(r => r.course_id === co.id); return <>
         <Title>{has && (params.again || tagFrom) ? `Another round at ${co.name}` : has ? co.name : `How was ${co.name}?`}</Title>
-        {has && !(params.again || tagFrom) ? <Body muted>Edit your review, date or green fee and save, or re-rank it if you see it differently now.</Body> : null}
+        {has && !(params.again || tagFrom) ? <Body muted>Edit your review or date, add photos and save, or re-rank it if you see it differently now.</Body> : null}
         {has && (params.again || tagFrom) ? <Body muted>Log the round. If you see the course differently now, re-rank it; otherwise keep it where it is.</Body> : null}
       </>; })()}
       <Body muted>{[where(co), co.type !== 'Other' ? co.type : null].filter(Boolean).join(' · ')}</Body>
-      {!co.verified && !co.custom ? <View style={{ gap: 8 }}>
-        <Body size={15} style={{ fontWeight: '600' }}>{co.type === 'Other' ? 'What type of course is it?' : 'Course type (fix it if this is wrong)'}</Body>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {TYPES.map(t => <Chip key={t} label={t} on={(myType ?? co.type) === t} onPress={() => { tap(); setMyType(myType === t ? null : t); }} />)}
-        </View>
-      </View> : null}
+      <TypePicker co={co} value={myType} onChange={setMyType} />
       <DateField label={params.again || tagFrom ? 'Day you played' : 'Day you played (optional)'} value={played || null} onChange={d => setPlayed(d ?? '')} />
       {social.friends.length ? <View style={{ gap: 8 }}>
         <Body size={15} style={{ fontWeight: '600' }}>Played with friends? Tag them and they'll be asked to rank it too</Body>
@@ -221,7 +234,9 @@ export default function Pin() {
           })}
         </View>
       </View> : null}
-      <Field label="Green fee you paid, £ (optional)" value={fee} onChangeText={setFee} placeholder="e.g. 85" maxLength={5} keyboardType="number-pad" returnKeyType="done" />
+      <VisitorFee courseId={co.id} day={played} onFee={a => setFee(a == null ? '' : String(a))} />
+      {tagFrom ? <TaggedPhotos tagId={tagFrom} courseId={co.id} picked={friendPhotos} onPicked={setFriendPhotos} /> : null}
+      <PhotoAdder photos={newPhotos} onChange={setNewPhotos} vis={photoVis} onVis={setPhotoVis} />
       <Field label="Your review (optional)" value={review} onChangeText={setReview} multiline submitBehavior="blurAndSubmit" returnKeyType="done" maxLength={4000} placeholder="Greens, routing, the hole you'll never forget…" style={{ minHeight: 110, textAlignVertical: 'top' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Switch value={revPublic} onValueChange={setRevPublic} /><Body>Let other golfers read my review</Body></View>
       {err ? <Body style={{ color: c.meh }}>{err}</Body> : null}
@@ -283,15 +298,16 @@ export default function Pin() {
         <Body muted>{co?.name} is pinned at</Body>{/* also shown after keeping the ranking */}
         <Body style={{ fontFamily: serif, fontSize: 64, lineHeight: 70 }}>#{r?.rank ?? '?'}</Body>
         <Body>on your list, scoring <Body style={{ fontWeight: '700' }}>{r ? f1(r.score) : '?'}</Body> out of 10.</Body>
+        {photoNote ? <Body muted size={14} style={{ textAlign: 'center' }}>{photoNote}</Body> : null}
       </Card></FadeIn>
       {queue.length ? <>
         <Button title={`Next: ${course(queue[0]).name}`} onPress={() => {
           const [next, ...rest] = queue;
-          setQueue(rest); setCo(course(next)); setReview(''); setPlayed(''); setFee(''); setMyType(null); setErr(''); setTags([]); setStep('feel');
+          setQueue(rest); setCo(course(next)); setReview(''); setPlayed(''); setFee(''); setMyType(null); setNewPhotos([]); setFriendPhotos([]); setPhotoNote(''); setErr(''); setTags([]); setStep('feel');
         }} />
         <Body muted size={14}>{queue.length} more to rank · <Body muted size={14} style={{ textDecorationLine: 'underline' }} onPress={() => router.back()}>finish later</Body></Body>
       </> : <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setFee(''); setMyType(null); setTags([]); setStep('pick'); }} />
+        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setFee(''); setMyType(null); setNewPhotos([]); setFriendPhotos([]); setPhotoNote(''); setTags([]); setStep('pick'); }} />
         <Button kind="ghost" title="Done" onPress={() => router.back()} />
       </View>}
     </ScrollView>
