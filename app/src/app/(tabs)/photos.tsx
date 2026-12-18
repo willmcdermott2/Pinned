@@ -1,6 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Image, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { PhotoViewer } from '../../components/photoviewer';
 import { Screen } from '../../components/screen';
 import { Body, Button, Card, Chip, Serif, Title } from '../../components/ui';
 import { deletePhoto, listPhotos, type Photo } from '../../lib/photos';
@@ -22,7 +23,8 @@ export default function Gallery() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
-  const [open, setOpen] = useState<number | null>(null);
+  // The open photo: which course's photos, and where in them. Swiping stays within that course.
+  const [open, setOpen] = useState<{ course: string; id: string } | null>(null);
   const { width } = useWindowDimensions();
   useEffect(() => {
     if (params.course !== undefined) setOnly(params.course || null);
@@ -67,13 +69,18 @@ export default function Gallery() {
     if (Platform.OS === 'web') return go();
     Alert.alert('Remove this photo?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: go }]);
   };
-  const cur = open !== null ? shown[open] : null;
+  const viewing = useMemo(() => {
+    if (!open) return null;
+    const g = groups.find(x => x.id === open.course);
+    const index = g ? g.photos.findIndex(p => p.id === open.id) : -1;
+    return g && index >= 0 ? { photos: g.photos, index } : null;
+  }, [open, groups]);
 
   return (
     <Screen refreshing={loading} onRefresh={load}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Title size={30} style={{ flexGrow: 1 }}>Gallery</Title>
-        <Button title="Add a photo" onPress={() => router.push(uid ? { pathname: '/add-photo', params: only ? { course: only } : {} } : '/auth')} />
+        <Button title="Add photos" onPress={() => router.push(uid ? { pathname: '/add-photo', params: only ? { course: only } : {} } : '/auth')} />
       </View>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         {uid ? <Chip label="Mine" on={scope === 'mine'} onPress={() => setWho('mine')} /> : null}
@@ -98,9 +105,8 @@ export default function Gallery() {
               </Pressable>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
                 {g.photos.map(p => {
-                  const i = shown.indexOf(p);
                   return (
-                    <Pressable key={p.id} onPress={() => setOpen(i)} accessibilityRole="imagebutton" accessibilityLabel={p.caption || `Photo at ${course(p.course_id).name}`}
+                    <Pressable key={p.id} onPress={() => setOpen({ course: g.id, id: p.id })} accessibilityRole="imagebutton" accessibilityLabel={p.caption || `Photo at ${course(p.course_id).name}`}
                       style={({ pressed }) => ({ width: tile, height: tile, borderRadius: 6, overflow: 'hidden', backgroundColor: c.soft, opacity: pressed ? 0.8 : 1 })}>
                       {p.url ? <Image source={{ uri: p.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
                     </Pressable>
@@ -117,27 +123,7 @@ export default function Gallery() {
         </Card>
       )}
 
-      <Modal visible={!!cur} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
-        {cur ? (
-          <View style={{ flex: 1, backgroundColor: 'rgba(12,12,10,0.94)', justifyContent: 'center' }}>
-            <Pressable onPress={() => setOpen(null)} accessibilityLabel="Close" style={{ position: 'absolute', top: 44, right: 20, zIndex: 2, padding: 8 }}>
-              <Text style={{ color: '#fff', fontSize: 30 }}>×</Text>
-            </Pressable>
-            {cur.url ? <Image source={{ uri: cur.url }} style={{ width: '100%', height: '70%' }} resizeMode="contain" /> : null}
-            <View style={{ padding: 20, gap: 4, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
-              <Serif size={19} style={{ color: '#fff' }} >{course(cur.course_id).name}</Serif>
-              {cur.caption ? <Text style={{ color: '#eee', fontSize: 15 }}>{cur.caption}</Text> : null}
-              <Text style={{ color: '#aaa', fontSize: 13 }}>{cur.user_id === uid ? 'You' : cur.by ?? 'A golfer'} · {longDate(cur.created_at)} · {VIS[cur.visibility]}</Text>
-              <View style={{ flexDirection: 'row', gap: 18, marginTop: 10, flexWrap: 'wrap' }}>
-                <Text style={{ color: '#fff', fontSize: 15 }} onPress={() => { setOpen(null); router.push(`/course/${cur.course_id}`); }}>View course</Text>
-                {cur.user_id === uid ? <Text style={{ color: '#e8a99a', fontSize: 15 }} onPress={() => remove(cur)}>Remove</Text> : null}
-              </View>
-            </View>
-            {open! > 0 ? <Pressable onPress={() => setOpen(open! - 1)} accessibilityLabel="Previous photo" style={{ position: 'absolute', left: 8, top: '38%', padding: 14 }}><Text style={{ color: '#fff', fontSize: 34 }}>‹</Text></Pressable> : null}
-            {open! < shown.length - 1 ? <Pressable onPress={() => setOpen(open! + 1)} accessibilityLabel="Next photo" style={{ position: 'absolute', right: 8, top: '38%', padding: 14 }}><Text style={{ color: '#fff', fontSize: 34 }}>›</Text></Pressable> : null}
-          </View>
-        ) : null}
-      </Modal>
+      <PhotoViewer photos={viewing?.photos ?? []} start={viewing ? viewing.index : null} onClose={() => setOpen(null)} onRemove={remove} />
     </Screen>
   );
 }

@@ -33,7 +33,7 @@ async function loadCourses(): Promise<{ data: Course[] | null; error: any }> {
   const page = (cols: string, i: number, count = false) => supabase.from('courses').select(cols, count ? { count: 'estimated' } : undefined).order('id').range(i * 1000, i * 1000 + 999);
   // Newer columns are tried first; an older database without them still loads.
   let first: Awaited<ReturnType<typeof page>> | null = null, cols = BASE;
-  for (const c of [`${BASE},lat,lon,holes,website,region`, `${BASE},lat,lon,holes,website`, BASE]) {
+  for (const c of [`${BASE},lat,lon,holes,website,region,type_locked,access`, `${BASE},lat,lon,holes,website,region,type_locked`, `${BASE},lat,lon,holes,website,region`, `${BASE},lat,lon,holes,website`, BASE]) {
     first = await page(c, 0, true); cols = c;
     if (!first.error) break;
   }

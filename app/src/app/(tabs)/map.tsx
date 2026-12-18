@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import { WORLD_FEATURED } from '../../lib/worldfeatured';
 import { Modal, ScrollView } from 'react-native';
 
 type Dot = { co: Course; x: number; y: number };
-type Filter = 'all' | 'played' | 'bucket' | 'top';
+type Filter = 'all' | 'played' | 'bucket' | 'top' | 'mytop';
 const MAX_ZOOM = 1500;
 // The map is drawn this much beyond each edge of the screen, so a drag shows map rather than blank space.
 const MARGIN = 0.35;
@@ -31,18 +31,30 @@ function boxOf(pts: { x: number; y: number }[]): Box {
   return pts.length > 20 ? [q(xs, 0.02), q(ys, 0.02), q(xs, 0.98), q(ys, 0.98)] : [xs[0], ys[0], xs[xs.length - 1], ys[ys.length - 1]];
 }
 
+// Numbers beside dots, without overlaps: the best-ranked course keeps its number and any number
+// that would sit on top of one already placed is left off until you zoom in.
+function spaced(ds: Dot[], rank: Map<string, number>, r: number) {
+  const gap = r * 9, kept: Dot[] = [];
+  for (const d of [...ds].sort((a, b) => (rank.get(a.co.id) ?? 999) - (rank.get(b.co.id) ?? 999)))
+    if (kept.every(k => Math.abs(k.x - d.x) > gap || Math.abs(k.y - d.y) > gap * 0.6)) kept.push(d);
+  return kept;
+}
+
 // The dots, drawn once per zoom step so panning only moves the view box.
 // Rings, all on a light centre: blue for courses you've played, gold for your bucket list,
-// black for the Top 100 (with its number when you're close), green for everything else.
-const Dots = memo(function Dots({ dots, r, c, mine, bucket, top, labels, sel }: { dots: Dot[]; r: number; c: Colors; mine: Map<string, PinScore>; bucket: Set<string>; top: Map<string, number>; labels: boolean; sel: string | null }) {
+// black for the Top 100 (with its number when you're close), plum for your own top 10, green for everything else.
+const Dots = memo(function Dots({ dots, r, c, mine, bucket, top, myTop, labels, sel }: { dots: Dot[]; r: number; c: Colors; mine: Map<string, PinScore>; bucket: Set<string>; top: Map<string, number>; myTop: Map<string, number>; labels: boolean; sel: string | null }) {
   const plain: Dot[] = [], ranked: Dot[] = [], marked: Dot[] = [];
   for (const d of dots) (mine.has(d.co.id) || bucket.has(d.co.id) ? marked : top.has(d.co.id) ? ranked : plain).push(d);
   return (
     <G>
       {plain.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.5} fill={c.card} stroke={c.course} strokeWidth={r * 0.8} />)}
       {ranked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.8} fill={c.card} stroke={c.ink} strokeWidth={r * 0.9} />)}
-      {marked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={c.card} stroke={mine.has(d.co.id) ? c.played : c.gold} strokeWidth={r * 0.9} />)}
-      {labels ? dots.filter(d => top.has(d.co.id)).map(d => (
+      {marked.map(d => <Circle key={d.co.id} cx={d.x} cy={d.y} r={r * 1.9} fill={c.card} stroke={myTop.has(d.co.id) ? c.top10 : mine.has(d.co.id) ? c.played : c.gold} strokeWidth={r * (myTop.has(d.co.id) ? 1.1 : 0.9)} />)}
+      {labels && myTop.size ? spaced(dots.filter(d => myTop.has(d.co.id)), myTop, r).map(d => (
+        <SvgText key={'m' + d.co.id} x={d.x + r * 2.6} y={d.y + r * 4.4} fontSize={r * 4.2} fontWeight="700" fill={c.top10}>{myTop.get(d.co.id)}</SvgText>
+      )) : null}
+      {labels ? spaced(dots.filter(d => top.has(d.co.id)), top, r).map(d => (
         <SvgText key={'n' + d.co.id} x={d.x + r * 2.6} y={d.y - r * 1.6} fontSize={r * 4.4} fontWeight="700" fill={c.ink}>{top.get(d.co.id)}</SvgText>
       )) : null}
       {sel ? (() => { const d = dots.find(x => x.co.id === sel); return d ? <Circle cx={d.x} cy={d.y} r={r * 3.4} fill="none" stroke={c.ink} strokeWidth={r * 0.7} /> : null; })() : null}
@@ -100,12 +112,14 @@ export default function MapScreen() {
   const topRank = useMemo(() => new Map(!session ? [] : (launched ? world.slice(0, 100).map(w => w.course_id) : provisional).map((id, i) => [id, i + 1] as [string, number])), [world, session, launched, provisional]);
   const mineMap = useMemo(() => new Map(mine.map(r => [r.course_id, r])), [mine]);
   const bucketSet = useMemo(() => new Set(bucket), [bucket]);
+  // Your own top 10, by score.
+  const myTop = useMemo(() => new Map([...mine].sort((a, b) => b.score - a.score).slice(0, 10).map((r, i) => [r.course_id, i + 1] as [string, number])), [mine]);
   const all = useMemo(() => [...courses.values()].filter(x => x.lat != null && x.lon != null).map(co => ({ co, ...project(co.lon!, co.lat!) })), [courses]);
   const filtered = useMemo(() => {
     const base = place ? all.filter(d => d.co.country === place.country && (!place.region || d.co.region === place.region)) : all;
     return filter === 'played' ? base.filter(d => mineMap.has(d.co.id)) : filter === 'bucket' ? base.filter(d => bucketSet.has(d.co.id))
-      : filter === 'top' ? base.filter(d => topRank.has(d.co.id)) : base;
-  }, [all, filter, mineMap, bucketSet, place, topRank]);
+      : filter === 'top' ? base.filter(d => topRank.has(d.co.id)) : filter === 'mytop' ? base.filter(d => myTop.has(d.co.id)) : base;
+  }, [all, filter, mineMap, bucketSet, place, topRank, myTop]);
 
   // Countries and their regions, from the courses themselves, busiest first (GB & Ireland lead).
   const places = useMemo(() => {
@@ -154,6 +168,19 @@ export default function MapScreen() {
   };
   const home = () => zoomTo(boxZoom(UKIE_BOX) * 1.15, (UKIE_BOX[0] + UKIE_BOX[2]) / 2, (UKIE_BOX[1] + UKIE_BOX[3]) / 2);
   useEffect(() => { if (size.w && !homed.current) { homed.current = true; home(); } }, [size.w]);
+  // Opened from the Countries page: show the courses you've played in that country.
+  const params = useLocalSearchParams<{ country?: string }>();
+  useEffect(() => {
+    const country = params.country ? String(params.country) : '';
+    if (!country || !size.w) return;
+    const pts = all.filter(d => d.co.country === country);
+    if (!pts.length) return;
+    homed.current = true;
+    setPlace({ country, region: null }); setFilter('played'); setSel(null);
+    const b = boxOf(pts);
+    zoomTo(boxZoom(b), (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+    router.setParams({ country: undefined });
+  }, [params.country, size.w, all]);
   // What's on screen (with a margin), so only nearby courses are drawn when zoomed in.
   const settle = () => {
     const v = viewRef.current, ft = sizeRef.current.w ? Math.max(MAP_W / sizeRef.current.w, MAP_H / sizeRef.current.h) : 1, u = ft / v.z;
@@ -254,6 +281,10 @@ export default function MapScreen() {
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Chip label={`All ${all.length.toLocaleString()}`} on={filter === 'all'} onPress={() => setFilter('all')} />
           <Chip label={`Played ${mine.filter(m => course(m.course_id).lat != null).length}`} on={filter === 'played'} onPress={() => setFilter('played')} />
+          {myTop.size ? <Pressable onPress={() => setFilter('mytop')} accessibilityRole="button" accessibilityState={{ selected: filter === 'mytop' }}
+            style={{ minHeight: 40, borderRadius: 999, borderWidth: 1, paddingHorizontal: 15, justifyContent: 'center', borderColor: c.top10, backgroundColor: filter === 'mytop' ? c.top10 : 'transparent' }}>
+            <Text style={{ color: filter === 'mytop' ? '#fff' : c.top10, fontSize: 15, fontWeight: '600' }}>Your top {myTop.size}</Text>
+          </Pressable> : null}
           <Chip label={`Bucket list ${bucket.length}`} on={filter === 'bucket'} onPress={() => setFilter('bucket')} />
           {topRank.size ? <Chip label={launched ? 'Top 100' : 'Top 100 (provisional)'} on={filter === 'top'} onPress={() => setFilter('top')} /> : null}
           <Chip label={place ? `${place.region ?? place.country} ×` : 'Countries & regions'} on={!!place} onPress={() => (place ? setPlace(null) : setRegionsOpen(true))} />
@@ -282,7 +313,7 @@ export default function MapScreen() {
               {upp < 1 ? REGIONS.filter(r => (r.box[2] - r.box[0]) / upp > 90 && r.label[0] > view.cx - vw / 2 && r.label[0] < view.cx + vw / 2 && r.label[1] > view.cy - vh / 2 && r.label[1] < view.cy + vh / 2).map(r => (
                 <SvgText key={r.name} x={r.label[0]} y={r.label[1]} fontSize={11 * upp} fill={c.mut} textAnchor="middle" fontStyle="italic" opacity={0.85}>{r.name.replace(/^County /, 'Co. ')}</SvgText>
               )) : null}
-              <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} top={topRank} labels={uppD < 0.9 || filter === 'top'} sel={sel} />
+              <Dots dots={dots} r={r} c={c} mine={mineMap} bucket={bucketSet} top={topRank} myTop={myTop} labels={uppD < 0.9 || filter === 'top'} sel={sel} />
             </Svg>
             </Animated.View>
           )}
@@ -302,7 +333,7 @@ export default function MapScreen() {
         <Text pointerEvents="none" style={{ position: 'absolute', left: 12, top: 10, fontSize: 11, color: c.mut }}>Courses © OpenStreetMap contributors</Text>
         {place && !s ? (
           <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: c.bg, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: c.line, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ flex: 1 }}><Serif size={19}>{place.region ?? place.country}</Serif><Body muted size={13}>{place.region ? `${place.country} · ` : ''}{plural(filtered.length, 'course')}{filter !== 'all' ? ` ${filter === 'played' ? 'played' : 'on your bucket list'}` : ''}</Body></View>
+            <View style={{ flex: 1 }}><Serif size={19}>{place.region ?? place.country}</Serif><Body muted size={13}>{place.region ? `${place.country} · ` : ''}{plural(filtered.length, 'course')}{filter !== 'all' ? ` ${filter === 'played' ? 'played' : filter === 'mytop' ? 'in your top 10' : filter === 'top' ? 'in the Top 100' : 'on your bucket list'}` : ''}</Body></View>
             <Button kind="ghost" title="Clear" onPress={() => { setPlace(null); home(); }} style={{ paddingVertical: 8, minHeight: 0 }} />
           </View>
         ) : null}

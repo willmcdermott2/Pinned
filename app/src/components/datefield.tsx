@@ -43,7 +43,7 @@ export function DateField({ label, value, onChange }: { label: string; value: st
         <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
           <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' }} onPress={() => setOpen(false)} />
           <View style={{ backgroundColor: c.card, padding: 16, paddingBottom: 34, gap: 10 }}>
-            <DateTimePicker value={draft} mode="date" display="inline" maximumDate={new Date()} onChange={(_, d) => d && setDraft(d)} themeVariant={scheme} accentColor={c.ink} />
+            <DateTimePicker value={draft} mode="date" display="spinner" maximumDate={new Date()} onChange={(_, d) => d && setDraft(d)} themeVariant={scheme} accentColor={c.ink} />
             <Button title="Done" onPress={() => { onChange(toIso(draft)); setOpen(false); }} />
           </View>
         </Modal>
