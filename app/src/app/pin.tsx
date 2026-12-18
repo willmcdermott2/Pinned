@@ -11,9 +11,10 @@ import { todayIso } from '../lib/dates';
 import { FadeIn } from '../components/fade';
 import { success, tap } from '../lib/feel';
 import { useStore } from '../lib/store';
+import { searchCourses } from '../lib/search';
 import { supabase } from '../lib/supabase';
 import { bandColor, serif, serifItalic, useColors } from '../lib/theme';
-import { BANDS, f1, nameOf, TYPES, where, type Band, type Course } from '../lib/types';
+import { BANDS, f1, nameOf, TYPES, where, type Band, type Course, type Precision } from '../lib/types';
 
 type Step = 'pick' | 'new' | 'feel' | 'cmp' | 'saving' | 'done';
 
@@ -31,6 +32,7 @@ export default function Pin() {
   const [q, setQ] = useState('');
   const [co, setCo] = useState<(Course & { custom?: boolean }) | null>(params.course ? course(params.course) : null);
   const [played, setPlayed] = useState('');
+  const [precision, setPrecision] = useState<Precision>('day');  // how exactly the golfer remembers the day
   const [review, setReview] = useState('');
   const [revPublic, setRevPublic] = useState(true);
   const [fee, setFee] = useState('');
@@ -41,7 +43,7 @@ export default function Pin() {
   const [err, setErr] = useState('');
   const [nc, setNc] = useState({ name: '', place: '', country: '', type: 'Parkland' });
   const [newPhotos, setNewPhotos] = useState<ImagePickerAsset[]>([]);
-  const [photoVis, setPhotoVis] = useState<Visibility>('public');
+  const [photoVis, setPhotoVis] = useState<Visibility>('friends');
   const [friendPhotos, setFriendPhotos] = useState<Photo[]>([]);
   const [photoNote, setPhotoNote] = useState('');
   // Photos picked while pinning, and a tagging friend's photos you chose to keep. Never blocks the pin.
@@ -59,7 +61,9 @@ export default function Pin() {
     if (!co || !uid) return;
     const p = mine.find(r => r.course_id === co.id);
     // Another round (or a tagged round): the date of that round. Otherwise the date already on the pin.
+    const fromPin = !params.date && !(params.again || params.tag) && !!p?.played_on;
     setPlayed(params.date ? String(params.date).slice(0, 10) : params.again || params.tag ? (p ? todayIso() : '') : p?.played_on ? p.played_on.slice(0, 10) : '');
+    setPrecision(fromPin ? p?.played_precision ?? 'day' : 'day');
     supabase.from('reviews').select('body,is_public').eq('user_id', uid).eq('course_id', co.id).maybeSingle()
       .then(({ data }) => { setReview(data?.body ?? ''); setRevPublic(data ? data.is_public : true); });
     setFee('');
@@ -68,8 +72,7 @@ export default function Pin() {
   }, [co?.id, uid]);
 
   const results = useMemo(() => {
-    const ql = q.toLowerCase();
-    return [...courses.values()].filter(x => !ql || `${x.name} ${where(x)} ${x.type}`.toLowerCase().includes(ql)).slice(0, 60);
+    return q.trim() ? searchCourses(courses.values(), q, { limit: 60 }) : [...courses.values()].slice(0, 60);
   }, [q, courses]);
   const pinned = new Set(mine.map(r => r.course_id));
 
@@ -90,24 +93,39 @@ export default function Pin() {
     if (nl >= nh) finish(bandSel, nl);
   }
 
+  // The round, with how exact its date is (left out if the database doesn't know about that yet).
+  async function saveRound() {
+    if (!co || !uid || !played) return;
+    const row = { user_id: uid, course_id: co.id, played_on: played };
+    const opts = { onConflict: 'user_id,course_id,played_on', ignoreDuplicates: true };
+    const { error } = await supabase.from('rounds').upsert({ ...row, played_precision: precision }, opts);
+    if (error) await supabase.from('rounds').upsert(row, opts).then(() => {}, () => {});
+  }
+  // Updates this course's pin; the date's precision is saved too where the database has it.
+  async function updatePin(upd: Record<string, unknown>) {
+    if (!co || !uid) return;
+    const withP = 'played_on' in upd ? { ...upd, played_precision: upd.played_on ? precision : 'day' } : upd;
+    const { error } = await supabase.from('pins').update(withP).eq('user_id', uid).eq('course_id', co.id);
+    if (error && withP !== upd) await supabase.from('pins').update(upd).eq('user_id', uid).eq('course_id', co.id);
+  }
   // The round itself, friends tagged in it, and the tag that brought you here.
   async function afterRound() {
     if (!co || !uid) return;
-    if (played) await supabase.from('rounds').upsert({ user_id: uid, course_id: co.id, played_on: played }, { onConflict: 'user_id,course_id,played_on', ignoreDuplicates: true }).then(() => {}, () => {});
+    if (played) await saveRound();
     if (tags.length) await supabase.from('pin_tags').insert(tags.map(t => ({ tagged: t, course_id: co.id, played_on: played || null }))).then(() => {}, () => {});
     if (tagFrom) await supabase.from('pin_tags').update({ status: 'done' }).eq('id', tagFrom).then(() => {}, () => {});
   }
   // Another round without changing the ranking: log the round, keep the review up to date.
   async function keepRanking() {
     if (!co || !uid) return;
-    if (!played) return setErr('Add the day you played.');
+    if (!played) return setErr('Add when you played.');
     setStep('saving');
     try {
       await afterRound();
       await savePhotos();
       if (fee) await supabase.from('pins').update({ green_fee: Number(fee) }).eq('user_id', uid).eq('course_id', co.id);
       const existing = mine.find(r => r.course_id === co.id);
-      if (!existing?.played_on || played > existing.played_on) await supabase.from('pins').update({ played_on: played }).eq('user_id', uid).eq('course_id', co.id);
+      if (!existing?.played_on || played > existing.played_on) await updatePin({ played_on: played });
       const body = review.trim();
       if (body) await supabase.from('reviews').upsert({ user_id: uid, course_id: co.id, body, is_public: revPublic });
       await reload();
@@ -129,8 +147,8 @@ export default function Pin() {
       if (r.error) throw r.error;
       const upd: Record<string, unknown> = { played_on: played || null };
       if (f) upd.green_fee = Number(f);
-      await supabase.from('pins').update(upd).eq('user_id', uid).eq('course_id', co.id);
-      if (played) await supabase.from('rounds').upsert({ user_id: uid, course_id: co.id, played_on: played }, { onConflict: 'user_id,course_id,played_on', ignoreDuplicates: true }).then(() => {}, () => {});
+      await updatePin(upd);
+      await saveRound();
       if (myType) await supabase.rpc('vote_course_type', { p_course: co.id, p_type: myType }).then(() => {}, () => {});
       await savePhotos();
       await reload();
@@ -150,6 +168,7 @@ export default function Pin() {
       }
       const { error } = await supabase.rpc('pin_course', { p_course: co.id, p_band: b, p_position: pos, p_played_on: played || null });
       if (error) throw error;
+      if (played && precision !== 'day') await updatePin({ played_on: played });
       await afterRound();
       const body = review.trim();
       const r = body
@@ -219,7 +238,7 @@ export default function Pin() {
       <Body muted>{[where(co), co.type !== 'Other' ? co.type : null].filter(Boolean).join(' · ')}</Body>
       <Access co={co} />
       <TypePicker co={co} value={myType} onChange={setMyType} />
-      <DateField label={params.again || tagFrom ? 'Day you played' : 'Day you played (optional)'} value={played || null} onChange={d => setPlayed(d ?? '')} />
+      <DateField label={params.again || tagFrom ? 'When you played' : 'When you played (optional)'} value={played || null} onChange={d => setPlayed(d ?? '')} precision={precision} onPrecision={setPrecision} />
       {social.friends.length ? <View style={{ gap: 8 }}>
         <Body size={15} style={{ fontWeight: '600' }}>Played with friends? Tag them and they'll be asked to rank it too</Body>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -304,11 +323,11 @@ export default function Pin() {
       {queue.length ? <>
         <Button title={`Next: ${course(queue[0]).name}`} onPress={() => {
           const [next, ...rest] = queue;
-          setQueue(rest); setCo(course(next)); setReview(''); setPlayed(''); setFee(''); setMyType(null); setNewPhotos([]); setFriendPhotos([]); setPhotoNote(''); setErr(''); setTags([]); setStep('feel');
+          setQueue(rest); setCo(course(next)); setReview(''); setPlayed(''); setPrecision('day'); setFee(''); setMyType(null); setNewPhotos([]); setFriendPhotos([]); setPhotoNote(''); setErr(''); setTags([]); setStep('feel');
         }} />
         <Body muted size={14}>{queue.length} more to rank · <Body muted size={14} style={{ textDecorationLine: 'underline' }} onPress={() => router.back()}>finish later</Body></Body>
       </> : <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setFee(''); setMyType(null); setNewPhotos([]); setFriendPhotos([]); setPhotoNote(''); setTags([]); setStep('pick'); }} />
+        <Button title="Pin another" onPress={() => { setCo(null); setQ(''); setReview(''); setPlayed(''); setPrecision('day'); setFee(''); setMyType(null); setNewPhotos([]); setFriendPhotos([]); setPhotoNote(''); setTags([]); setStep('pick'); }} />
         <Button kind="ghost" title="Done" onPress={() => router.back()} />
       </View>}
     </ScrollView>

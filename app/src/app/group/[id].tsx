@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { NotPlayed, TripsAndPolls } from '../../components/grouptrips';
 import { CourseRow } from '../../components/rows';
 import { SkeletonRows } from '../../components/skeleton';
@@ -11,6 +11,7 @@ import { supabase } from '../../lib/supabase';
 import { bandColor, serif, useColors } from '../../lib/theme';
 import { f1, nameOf, plural, TYPES, type PinScore, type Profile } from '../../lib/types';
 import { Avatar } from '../../components/avatar';
+import { Leaderboards } from '../../components/leaderboards';
 
 const SITE = 'https://pinned-opal-three.vercel.app';
 
@@ -24,11 +25,10 @@ export default function GroupPage() {
   const [rows, setRows] = useState<GroupRow[] | null>(null);
   const [pins, setPins] = useState<PinScore[]>([]);
   const [code, setCode] = useState<string | null>(null);
-  const [view, setView] = useState<'ranking' | 'unplayed' | 'trips' | 'members'>('ranking');
+  const [view, setView] = useState<'ranking' | 'unplayed' | 'trips' | 'members' | 'boards'>('ranking');
   const [type, setType] = useState('All');
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
-  const [sure, setSure] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('groups').select('id,name,description,is_private,created_by,created_at').eq('id', id).maybeSingle();
@@ -73,11 +73,17 @@ export default function GroupPage() {
       } else await Share.share({ message });
     } catch { /* closed */ }
   };
+  // Only the organiser (who started the group) can delete it, and is asked to confirm first.
   const leave = async () => {
     if (isOwner) {
-      if (!sure) return setSure(true);
-      await supabase.from('groups').delete().eq('id', id);
-      return router.back();
+      const del = async () => {
+        const { error } = await supabase.from('groups').delete().eq('id', id).eq('created_by', uid!);
+        if (error) return setMsg("Couldn't delete the group. Try again.");
+        router.back();
+      };
+      const warn = `This removes ${g.name}, its ranking, trips and polls for every member. It can't be undone.`;
+      if (Platform.OS === 'web') { if (window.confirm(`Delete this group?\n\n${warn}`)) del(); return; }
+      return Alert.alert('Delete this group?', warn, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete group', style: 'destructive', onPress: del }]);
     }
     await supabase.from('group_members').delete().eq('group_id', id).eq('user_id', uid!);
     load();
@@ -97,7 +103,7 @@ export default function GroupPage() {
       {isMember ? (
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           {code ? <Button title={`Invite · code ${showCode(code)}`} onPress={invite} /> : null}
-          <Button kind="ghost" title={isOwner ? (sure ? 'Tap again to delete the group' : 'Delete group') : 'Leave group'} onPress={leave} />
+          <Button kind="ghost" title={isOwner ? 'Delete group' : 'Leave group'} onPress={leave} />
         </View>
       ) : uid && !g.is_private ? <Button title="Join this group" onPress={async () => { await joinPublic(g.id); load(); }} />
         : !uid ? <Button title="Sign in to join" onPress={() => router.push('/auth')} /> : null}
@@ -107,6 +113,7 @@ export default function GroupPage() {
         <Chip label="Group ranking" on={view === 'ranking'} onPress={() => setView('ranking')} />
         <Chip label="Not played yet" on={view === 'unplayed'} onPress={() => setView('unplayed')} />
         <Chip label="Trips & polls" on={view === 'trips'} onPress={() => setView('trips')} />
+        <Chip label="Leaderboards" on={view === 'boards'} onPress={() => setView('boards')} />
         <Chip label={`Members · ${members.length}`} on={view === 'members'} onPress={() => setView('members')} />
       </View>
 
@@ -138,6 +145,7 @@ export default function GroupPage() {
           }) : <Body muted style={{ paddingVertical: 12 }}>No courses yet. As members pin the courses they've played, the group's ranking builds here.</Body>}
         </Card>
       ) : view === 'unplayed' ? <NotPlayed pins={pins} members={members.length} />
+        : view === 'boards' ? (isMember ? <Leaderboards groupId={id} /> : <Body muted>Join the group to see its leaderboards.</Body>)
         : view === 'trips' ? <TripsAndPolls groupId={id} pins={pins} members={members.length} uid={uid} isMember={isMember} /> : (
         <Card style={{ gap: 2 }}>
           {members.map(m => (

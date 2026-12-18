@@ -1,6 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Alert, Image, Platform, Pressable, TextInput, View, useWindowDimensions } from 'react-native';
+import { searchCourses } from '../../lib/search';
 import { PhotoViewer } from '../../components/photoviewer';
 import { Screen } from '../../components/screen';
 import { Body, Button, Card, Chip, Serif, Title } from '../../components/ui';
@@ -23,6 +24,7 @@ export default function Gallery() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [find, setFind] = useState('');
   // The open photo: which course's photos, and where in them. Swiping stays within that course.
   const [open, setOpen] = useState<{ course: string; id: string } | null>(null);
   const { width } = useWindowDimensions();
@@ -55,8 +57,8 @@ export default function Gallery() {
     const list = only ? photos.filter(p => p.course_id === only) : photos;
     const m = new Map<string, Photo[]>();
     list.forEach(p => { if (!m.has(p.course_id)) m.set(p.course_id, []); m.get(p.course_id)!.push(p); });
-    const played = new Map(mine.map(r => [r.course_id, r.played_on]));
-    return [...m.entries()].map(([id, ps]) => ({ id, photos: ps, date: (scope === 'mine' && played.get(id)) || ps[0].created_at }));
+    const played = new Map(mine.map(r => [r.course_id, r]));
+    return [...m.entries()].map(([id, ps]) => { const p = scope === 'mine' ? played.get(id) : undefined; return { id, photos: ps, date: p?.played_on || ps[0].created_at, precision: p?.played_on ? p.played_precision : undefined }; });
   }, [photos, only, mine, scope]);
   const shown = groups.flatMap(g => g.photos);
   const cols = width < 520 ? 3 : width < 900 ? 4 : 5;
@@ -87,12 +89,22 @@ export default function Gallery() {
         {uid ? <Chip label="Friends'" on={scope === 'friends'} onPress={() => setWho('friends')} /> : null}
         <Chip label="Everyone's" on={scope === 'all'} onPress={() => setWho('all')} />
       </View>
+      {/* A quick search over the courses in view, rather than a long sideways list. */}
       {coursesHere.length > 1 || only ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          <Chip label="All courses" on={!only} onPress={() => setOnly(null)} />
-          {only && !coursesHere.some(([id]) => id === only) ? <Chip label={course(only).name} on onPress={() => setOnly(null)} /> : null}
-          {coursesHere.map(([id, n]) => <Chip key={id} label={`${course(id).name} · ${n}`} on={only === id} onPress={() => setOnly(only === id ? null : id)} />)}
-        </ScrollView>
+        <View style={{ gap: 8 }}>
+          {only ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Chip label={`${course(only).name}  ×`} on onPress={() => setOnly(null)} />
+            <Body muted size={14}>Showing one course</Body>
+          </View> : <>
+            <TextInput value={find} onChangeText={setFind} placeholder={`Search ${coursesHere.length} courses in the gallery`} placeholderTextColor={c.mut} accessibilityLabel="Search courses in the gallery"
+              style={{ minHeight: 46, borderWidth: 1, borderColor: c.line, borderRadius: 999, paddingHorizontal: 18, fontSize: 16, color: c.ink, backgroundColor: c.card }} />
+            {find.trim() ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {searchCourses(coursesHere.map(([id]) => course(id)), find, { limit: 8 }).map(co => (
+                <Chip key={co.id} label={`${co.name} · ${coursesHere.find(([id]) => id === co.id)?.[1] ?? 0}`} onPress={() => { setOnly(co.id); setFind(''); }} />
+              ))}
+            </View> : null}
+          </>}
+        </View>
       ) : null}
       {err ? <Body muted>{err}</Body> : null}
       {shown.length ? (
@@ -101,7 +113,7 @@ export default function Gallery() {
             <View key={g.id} style={{ gap: 8 }}>
               <Pressable onPress={() => router.push(`/course/${g.id}`)} accessibilityRole="button" style={{ gap: 0 }}>
                 <Serif size={21}>{course(g.id).name}</Serif>
-                <Body muted style={{ fontFamily: serifItalic, fontSize: 16 }}>{longDate(g.date)}{g.photos.length > 1 ? ` · ${g.photos.length} photos` : ''}</Body>
+                <Body muted style={{ fontFamily: serifItalic, fontSize: 16 }}>{longDate(g.date, g.precision)}{g.photos.length > 1 ? ` · ${g.photos.length} photos` : ''}</Body>
               </Pressable>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
                 {g.photos.map(p => {

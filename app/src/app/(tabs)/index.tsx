@@ -4,11 +4,12 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { FriendsFeed } from '../../components/feed';
 import { TravelStats } from '../../components/travel';
 import { Recommendations, TagPrompts, WrappedPrompt } from '../../components/homecards';
-import { CardFrame, CardRows, ShareSheet } from '../../components/sharecard';
+import { BucketShare, CardFrame, CardRows, ShareSheet } from '../../components/sharecard';
 import { Screen } from '../../components/screen';
 import { SkeletonRows } from '../../components/skeleton';
 import { Body, Button, Card, Chip, Pill, Score, Serif, Title } from '../../components/ui';
 import { useStore } from '../../lib/store';
+import { useWrappedOpen } from '../../lib/wrappedwindow';
 import { serif, useColors } from '../../lib/theme';
 import { f1, TYPES, where } from '../../lib/types';
 
@@ -16,6 +17,10 @@ export default function MyCourses() {
   const c = useColors();
   const { session, mine, course, reload, bucket, ready, profile } = useStore();
   const [share, setShare] = useState(false);
+  const [bucketShare, setBucketShare] = useState(false);
+  // What the shared top 10 is of: everything, one country, or one type of course.
+  const [shareBy, setShareBy] = useState<{ by: 'all' | 'country' | 'type'; v?: string }>({ by: 'all' });
+  const wrapped = useWrappedOpen();
   const [type, setType] = useState('All');
   const [refreshing, setRefreshing] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -66,12 +71,24 @@ export default function MyCourses() {
       <TravelStats pins={mine} course={course} />
       <FriendsFeed />
       <Recommendations />
-      <ShareSheet open={share} onClose={() => setShare(false)} name="pinned-top-10" text="My top 10 golf courses on pinned">
+      <ShareSheet open={share} onClose={() => setShare(false)} name="pinned-top-10" text="My top 10 golf courses on pinned" header={<>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Chip label="Overall" on={shareBy.by === 'all'} onPress={() => setShareBy({ by: 'all' })} />
+          {byCountry.length > 1 ? <Chip label="By country" on={shareBy.by === 'country'} onPress={() => setShareBy({ by: 'country', v: byCountry[0][0] })} /> : null}
+          {byType.length > 1 ? <Chip label="By course type" on={shareBy.by === 'type'} onPress={() => setShareBy({ by: 'type', v: [...byType].sort((a, b) => b.n - a.n)[0].t })} /> : null}
+          {wrapped.open ? <Chip label={`Wrapped ${new Date().getFullYear()}`} onPress={() => { setShare(false); router.push({ pathname: '/wrapped', params: { share: '1' } }); }} /> : null}
+        </View>
+        {shareBy.by !== 'all' ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {(shareBy.by === 'country' ? byCountry.map(([k]) => k) : byType.map(x => x.t)).map(v => <Chip key={v} label={v} on={shareBy.v === v} onPress={() => setShareBy({ ...shareBy, v })} />)}
+        </ScrollView> : null}
+      </>}>
         {ref => {
-          const top = [...mine].sort((a, b) => b.score - a.score).slice(0, 10);
+          const pool = shareBy.by === 'country' ? mine.filter(x => course(x.course_id).country === shareBy.v) : shareBy.by === 'type' ? mine.filter(x => course(x.course_id).type === shareBy.v) : mine;
+          const top = [...pool].sort((a, b) => b.score - a.score).slice(0, 10);
+          const what = shareBy.by === 'country' ? ` in ${shareBy.v}` : shareBy.by === 'type' ? ` ${String(shareBy.v).toLowerCase()} courses` : '';
           return (
-            <CardFrame ref={ref} kicker={`${profile?.display_name || '@' + (profile?.username ?? '')} · ${mine.length} pinned`} title={top.length < 10 ? `My top ${top.length}` : 'My top 10'}>
-              <CardRows rows={top.map(x => ({ name: course(x.course_id).name, score: f1(x.score) }))} />
+            <CardFrame ref={ref} kicker={`${profile?.display_name || '@' + (profile?.username ?? '')} · ${pool.length} pinned`} title={`My top ${top.length < 10 ? top.length : 10}${what}`}>
+              <CardRows rows={top.map(x => ({ name: course(x.course_id).name, sub: shareBy.by === 'all' ? undefined : course(x.course_id).place || undefined, score: f1(x.score) }))} />
             </CardFrame>
           );
         }}
@@ -82,7 +99,7 @@ export default function MyCourses() {
           <Body muted>{rows.length} pinned</Body>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 }}>
             <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push({ pathname: '/photos', params: { who: 'mine' } })}>My gallery</Body>
-            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/onboard')}>Add several</Body>
+            <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/pin')}>Pin a course</Body>
             <Body size={15} style={{ textDecorationLine: 'underline' }} onPress={() => setShare(true)}>Share my top 10</Body>
           </View>
         </View>
@@ -147,7 +164,11 @@ export default function MyCourses() {
               <Body muted size={12} numberOfLines={1} style={{ maxWidth: '45%' }}>{where(co)}</Body>
             </Pressable>
           </View>); })}
-        <Body muted size={13} style={{ textDecorationLine: 'underline', paddingTop: 4 }} onPress={() => router.push('/bucket')}>{bucket.length > 5 ? `See all ${bucket.length}` : 'Open bucket list'} · tick one off to pin it</Body>
+        <View style={{ flexDirection: 'row', gap: 14, paddingTop: 4, flexWrap: 'wrap' }}>
+          <Body muted size={13} style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/bucket')}>{bucket.length > 5 ? `See all ${bucket.length}` : 'Open bucket list'} · tick one off to pin it</Body>
+          <Body muted size={13} style={{ textDecorationLine: 'underline' }} onPress={() => setBucketShare(true)}>Share</Body>
+        </View>
+        <BucketShare open={bucketShare} onClose={() => setBucketShare(false)} />
       </Card> : null}
     </Screen>
   );

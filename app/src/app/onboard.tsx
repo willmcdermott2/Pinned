@@ -5,6 +5,7 @@ import { Body, Button, Pill, Serif, Title } from '../components/ui';
 import { FEATURED } from '../lib/featured';
 import { tap } from '../lib/feel';
 import { useStore } from '../lib/store';
+import { searchCourses } from '../lib/search';
 import { useColors } from '../lib/theme';
 import { where, type Course } from '../lib/types';
 
@@ -19,7 +20,7 @@ export default function Onboard() {
   const list = useMemo(() => {
     const ql = q.trim().toLowerCase();
     if (ql.length < 2) return FEATURED.filter(id => courses.has(id) && !pinned.has(id)).map(id => courses.get(id)!).slice(0, 60);
-    return [...courses.values()].filter(x => !pinned.has(x.id) && `${x.name} ${where(x)}`.toLowerCase().includes(ql)).slice(0, 80);
+    return searchCourses(courses.values(), q, { limit: 80, filter: x => !pinned.has(x.id) });
   }, [q, courses, pinned]);
 
   const toggle = (id: string) => { tap(); setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id])); };

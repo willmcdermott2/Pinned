@@ -487,4 +487,36 @@ do $$ begin
   begin insert into photo_comments(photo_id, body) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'x'); raise exception 'commented unseen'; exception when insufficient_privilege then null; end;
 end $$;
 commit;
+
+-- Pre-invite: invite links, sign-up sources, date precision, leaderboards
+insert into auth.users (id, email, raw_user_meta_data) values ('55555555-5555-5555-5555-555555555555','e@example.com','{"username":"newbie","heard_from":"Instagram"}');
+do $$ begin
+  assert (select heard_from from signup_sources where user_id='55555555-5555-5555-5555-555555555555')='Instagram', 'heard_from kept';
+end $$;
+create temp table t_code(code text); grant all on t_code to authenticated;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
+insert into t_code select my_invite_code();
+do $$ begin
+  assert (select code from t_code) = my_invite_code(), 'code is stable';
+  assert (select count(*) from invite_codes) = 1, 'own code only';
+  update pins set played_precision = 'year', played_on = '2019-01-01' where course_id = 'pine-valley' and user_id = auth.uid();
+  assert (select played_precision from pin_scores where course_id = 'pine-valley' and user_id = auth.uid()) = 'year', 'precision in pin_scores';
+  update profiles set on_leaderboards = true, no_club = true where id = auth.uid();
+end $$;
+commit;
+begin; set local role authenticated; select set_config('request.jwt.claim.sub','55555555-5555-5555-5555-555555555555',true);
+do $$ begin
+  assert (select count(*) from invite_codes) = 0, 'cannot read other codes';
+  assert accept_invite('nope') is null, 'unknown code';
+  assert accept_invite((select code from t_code)) = 'will', 'invite accepted';
+  assert are_friends(auth.uid(), '11111111-1111-1111-1111-111111111111'), 'friends at once';
+  assert (select referred_by from signup_sources) = '11111111-1111-1111-1111-111111111111', 'referral kept';
+  perform pin_course('pine-valley','loved',0);
+  assert (select count(*) from leaderboard('countries', p_friends => true)) = 2, 'friends board: me and my friend';
+  assert (select count(*) from leaderboard('countries')) = 1, 'public board: only golfers who opted in';
+  assert (select place from leaderboard('top', (select country from courses where id='pine-valley'), p_friends => true) where username='newbie') >= 1, 'top board places me';
+  assert (select total from leaderboard('top', (select country from courses where id='pine-valley'), p_friends => true) limit 1) >= 1, 'top board total';
+  begin perform leaderboard('countries', p_group => gen_random_uuid()); raise exception 'non-member saw group board'; exception when insufficient_privilege then null; end;
+end $$;
+commit;
 select 'ALL TESTS PASSED' as result;

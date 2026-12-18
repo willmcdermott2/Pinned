@@ -18,39 +18,50 @@ const yearOf = (p: PinScore) => Number((p.played_on ?? (p as any).updated_at ?? 
 // Your year in golf: the courses you played, your favourites, where you went.
 export default function Wrapped() {
   const c = useColors();
-  const params = useLocalSearchParams<{ year?: string }>();
+  const params = useLocalSearchParams<{ year?: string; share?: string }>();
   const { mine, course, session, profile } = useStore();
-  // Every round counts (a course played twice in a year is still one course, but two rounds).
-  const [rounds, setRounds] = useState<{ course_id: string; played_on: string }[]>([]);
+  // Wrapped is about new courses: a course counts in the year you first played it, and going back
+  // to it in a later year doesn't bring it back.
+  const [rounds, setRounds] = useState<{ course_id: string; played_on: string; played_precision?: string }[]>([]);
   useEffect(() => {
     if (!session) return;
-    supabase.from('rounds').select('course_id,played_on').eq('user_id', session.user.id).then(({ data, error }) => setRounds(error ? [] : (data ?? []) as any[]), () => {});
+    supabase.from('rounds').select('*').eq('user_id', session.user.id).then(({ data, error }) => setRounds(error ? [] : (data ?? []) as any[]), () => {});
   }, [session, mine]);
-  const years = useMemo(() => [...new Set([...mine.map(yearOf), ...rounds.map(r => Number(r.played_on.slice(0, 4)))].filter(Boolean))].sort((a, b) => b - a), [mine, rounds]);
+  // When each course was first played (the earliest round, or the date on the pin), and how exactly.
+  const first = useMemo(() => {
+    const m = new Map<string, { on: string; precision?: string }>();
+    const see = (id: string, on: string | null | undefined, precision?: string) => { if (on && (!m.has(id) || on < m.get(id)!.on)) m.set(id, { on: on.slice(0, 10), precision }); };
+    rounds.forEach(r => see(r.course_id, r.played_on, r.played_precision));
+    mine.forEach(p => see(p.course_id, p.played_on, p.played_precision));
+    return m;
+  }, [rounds, mine]);
+  const firstYear = (p: PinScore) => (first.has(p.course_id) ? Number(first.get(p.course_id)!.on.slice(0, 4)) : yearOf(p));
+  const years = useMemo(() => [...new Set(mine.map(firstYear).filter(Boolean))].sort((a, b) => b - a), [mine, first]);
   const [year, setYear] = useState<number>(Number(params.year) || years[0] || new Date().getFullYear());
   const [photos, setPhotos] = useState(0);
   const wopen = useWrappedOpen();
   const [golfers, setGolfers] = useState<Map<string, number> | null>(null);
   const [share, setShare] = useState(false);
   useEffect(() => { if (!years.includes(year) && years.length) setYear(years[0]); }, [years]);
+  // Opened from "Share my top 10" on Home: straight to the share card.
+  useEffect(() => { if (params.share && mine.length) { setShare(true); router.setParams({ share: undefined }); } }, [params.share, mine.length]);
   useEffect(() => {
     if (!session) return;
     listPhotos({ userId: session.user.id, limit: 500 }).then(ps => setPhotos(ps.filter(p => p.created_at.startsWith(String(year))).length)).catch(() => {});
   }, [session, year]);
 
   const w = useMemo(() => {
-    const yr = rounds.filter(r => r.played_on.startsWith(String(year)));
-    const inYear = new Set(yr.map(r => r.course_id));
-    const ps = mine.filter(p => inYear.has(p.course_id) || yearOf(p) === year).sort((a, b) => b.score - a.score);
+    const ps = mine.filter(p => firstYear(p) === year).sort((a, b) => b.score - a.score);
+    const dated = ps.map(p => first.get(p.course_id)).filter((f): f is { on: string; precision?: string } => !!f && f.precision !== 'year');
     const cos = ps.map(p => ({ p, co: course(p.course_id) }));
     const count = (xs: string[]) => { const m = new Map<string, number>(); xs.forEach(x => m.set(x, (m.get(x) ?? 0) + 1)); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
     const types = count(cos.map(x => x.co.type).filter(t => t !== 'Other'));
     const regions = count(cos.map(x => x.co.region || x.co.country || '').filter(Boolean));
-    const months = count((yr.length ? yr.map(r => r.played_on) : ps.filter(p => p.played_on).map(p => p.played_on!)).map(d => MONTHS[Number(d.slice(5, 7)) - 1]));
+    const months = count(dated.map(f => MONTHS[Number(f.on.slice(5, 7)) - 1]));
     const north = cos.filter(x => x.co.lat != null).sort((a, b) => b.co.lat! - a.co.lat!)[0];
-    const first = ps.filter(p => p.played_on).sort((a, b) => a.played_on!.localeCompare(b.played_on!))[0];
-    return { ps, cos, types, regions, months, north, first, best: cos[0], avg: ps.length ? ps.reduce((s, p) => s + Number(p.score), 0) / ps.length : 0 };
-  }, [mine, year, course, rounds]);
+    const opener = ps.filter(p => first.get(p.course_id)?.precision === 'day' || (first.has(p.course_id) && !first.get(p.course_id)!.precision)).sort((a, b) => first.get(a.course_id)!.on.localeCompare(first.get(b.course_id)!.on))[0];
+    return { ps, cos, types, regions, months, north, first: opener, best: cos[0], avg: ps.length ? ps.reduce((s, p) => s + Number(p.score), 0) / ps.length : 0 };
+  }, [mine, year, course, first]);
 
   // How many golfers on pinned have played each of this year's courses, for the "Uncovered gem".
   useEffect(() => {
@@ -105,7 +116,7 @@ export default function Wrapped() {
           <Button title="Pin a course" onPress={() => router.push('/pin')} />
         </Card>
       ) : <>
-        <Slide i={0} kicker="This year you played"><Big n={w.ps.length} label={w.ps.length === 1 ? 'course' : 'courses'} />{w.first ? <Body muted size={14} style={{ textAlign: 'center' }}>Starting with {course(w.first.course_id).name} on {longDate(w.first.played_on)}</Body> : null}</Slide>
+        <Slide i={0} kicker="This year you played"><Big n={w.ps.length} label={w.ps.length === 1 ? 'new course' : 'new courses'} />{w.first ? <Body muted size={14} style={{ textAlign: 'center' }}>Starting with {course(w.first.course_id).name} on {longDate(first.get(w.first.course_id)!.on)}</Body> : null}</Slide>
         {w.best ? <Slide i={1} kicker="Your course of the year">
           <Text style={{ fontFamily: serif, fontSize: 34, lineHeight: 38, color: c.ink, textAlign: 'center' }}>{w.best.co.name}</Text>
           <Body muted>{f1(w.best.p.score)} out of 10 · #{w.best.p.rank} of all time</Body>
@@ -148,7 +159,7 @@ export default function Wrapped() {
             <CardFrame ref={ref} kicker={`${profile?.display_name || '@' + (profile?.username ?? '')} · pinned wrapped`} title={`My ${year} in golf`}>
               <View style={{ gap: 14 }}>
                 <View style={{ flexDirection: 'row', gap: 22 }}>
-                  <View><Text style={{ fontFamily: serif, fontSize: 44, color: '#1d1d1a' }}>{w.ps.length}</Text><Text style={{ fontSize: 11, color: '#66645d' }}>courses played</Text></View>
+                  <View><Text style={{ fontFamily: serif, fontSize: 44, color: '#1d1d1a' }}>{w.ps.length}</Text><Text style={{ fontSize: 11, color: '#66645d' }}>new courses played</Text></View>
                   {w.regions.length ? <View><Text style={{ fontFamily: serif, fontSize: 44, color: '#1d1d1a' }}>{w.regions.length}</Text><Text style={{ fontSize: 11, color: '#66645d' }}>regions</Text></View> : null}
                   {w.types.length ? <View style={{ flex: 1 }}><Text style={{ fontFamily: serif, fontSize: 26, marginTop: 12, color: '#1d1d1a' }} numberOfLines={1}>{w.types[0][0]}</Text><Text style={{ fontSize: 11, color: '#66645d' }}>favourite type</Text></View> : null}
                 </View>

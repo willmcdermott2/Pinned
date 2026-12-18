@@ -51,11 +51,11 @@ export default function CourseScreen() {
   useFocusEffect(useCallback(() => { loadPhotos(); }, [loadPhotos]));
 
   // Your rounds here.
-  const [rounds, setRounds] = useState<string[]>([]);
+  const [rounds, setRounds] = useState<string[]>([]);  // already formatted, e.g. "14 June 2025" or "2019"
   useEffect(() => {
     if (!uid) return setRounds([]);
-    supabase.from('rounds').select('played_on').eq('user_id', uid).eq('course_id', id).order('played_on', { ascending: false })
-      .then(({ data }) => setRounds((data ?? []).map(r => r.played_on as string)), () => {});
+    supabase.from('rounds').select('*').eq('user_id', uid).eq('course_id', id).order('played_on', { ascending: false })
+      .then(({ data }) => setRounds((data ?? []).map(r => longDate(r.played_on as string, r.played_precision))), () => {});
   }, [id, uid, mine]);
   // How other golfers rank it, before the Top 100 launches (provisional: every pinned course counts).
   const [comm, setComm] = useState<{ golfers: number; mean_score: number; provisional_rank: number; ranked_courses: number } | null>(null);
@@ -132,7 +132,7 @@ export default function CourseScreen() {
         </> : <Button title="Create an account to pin it" onPress={() => router.push('/auth?mode=signup')} />}
       </View>
       {bucketErr ? <Body muted size={14}>{bucketErr}</Body> : null}
-      {rounds.length ? <Body muted size={14}>You've played here {rounds.length === 1 ? 'once' : rounds.length === 2 ? 'twice' : `${rounds.length} times`}: <Body muted size={14} style={{ fontFamily: serifItalic }}>{rounds.slice(0, 4).map(longDate).join(', ')}{rounds.length > 4 ? '…' : ''}</Body></Body> : null}
+      {rounds.length ? <Body muted size={14}>You've played here {rounds.length === 1 ? 'once' : rounds.length === 2 ? 'twice' : `${rounds.length} times`}: <Body muted size={14} style={{ fontFamily: serifItalic }}>{rounds.slice(0, 4).join(', ')}{rounds.length > 4 ? '…' : ''}</Body></Body> : null}
       {friendPins.length ? <>
         <Serif size={22} style={{ marginTop: 10 }}>Friends who've played it</Serif>
         {friendPins.map(f => {
