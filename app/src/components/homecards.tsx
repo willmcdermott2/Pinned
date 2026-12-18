@@ -65,7 +65,7 @@ export function WrappedPrompt() {
 }
 
 /** Courses you haven't played that golfers with similar taste loved, with a quick bucket-list add.
- *  Split into "Near you" (within about 100 miles of your home club, or of where you play most) and
+ *  Split into "Near you" (within about 30 miles of your home club, or of where you play most if no home club is set) and
  *  "Further afield". */
 export function Recommendations() {
   const c = useColors();
@@ -88,7 +88,7 @@ export function Recommendations() {
     const near: typeof rows = [], far: typeof rows = [];
     for (const r of rows ?? []) {
       const co = course(r.course_id);
-      (base && co.lat != null && co.lon != null && km(base, co) <= 160 ? near : far)!.push(r);
+      (base && co.lat != null && co.lon != null && km(base, co) <= 48 ? near : far)!.push(r);
     }
     return { near: near!, far: far! };
   }, [rows, base, course]);
